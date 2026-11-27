@@ -5,7 +5,6 @@ import { WidgetGrid } from '../../app/FeatureView'
 import { ProductHero } from '../../app/ProductHero'
 import { product } from '../../lib/product'
 import { EmptyState, Icon, Section } from '../../ui'
-import { SmileBanner } from './SmileBanner'
 
 export const feature: FeatureManifest = {
   id: 'home',
@@ -23,8 +22,6 @@ function HomePage() {
 
   return (
     <div className="flex flex-col gap-7">
-      <SmileBanner />
-
       <ProductHero />
 
       {product.screens.length > 0 && product.problem && (
