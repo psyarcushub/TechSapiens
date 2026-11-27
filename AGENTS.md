@@ -151,15 +151,58 @@ function MoodMeter() {
 - `iframe`, `eval`, `new Function`, `document.cookie`, `navigator.sendBeacon`;
 - адреса `http://` без шифрования.
 
-Картинки клади в папку функции и импортируй: `import pic from './pic.png'` (небольшие, до 300 КБ), или рисуй SVG прямо в коде. В `AvatarImage` тоже только импортированная картинка: `<AvatarImage src={pic} alt="" />`. Внутренние ссылки через `Link` или `useNavigate` из `react-router`: `'/'` для главной и `'/f/<id>'` для страниц; ссылка в виде кнопки: `<Button asChild><Link to="/f/mood-meter">Открыть</Link></Button>`. Ссылки наружу ставь, если они нужны продукту (источник данных, сервис, о котором речь), с `target="_blank" rel="noreferrer"`. Ссылку на канал, бота или репозиторий эксперимента ставь, только если задача прямо об этом просит, и бери её из `src/lib/links.ts`: `gameLinks.channel` (канал), `gameLinks.bot` (бот), `gameLinks.repo` (репозиторий), `gameLinks.site` (сам продукт).
+Картинки клади в папку функции и импортируй: `import pic from './pic.png'` (небольшие, до 300 КБ), или рисуй SVG прямо в коде. В `AvatarImage` тоже только импортированная картинка или аватарка из `@dicebear`: `<AvatarImage src={pic} alt="" />`. Внутренние ссылки через `Link` или `useNavigate` из `react-router`: `'/'` для главной и `'/f/<id>'` для страниц; ссылка в виде кнопки: `<Button asChild><Link to="/f/mood-meter">Открыть</Link></Button>`. Ссылки наружу ставь, если они нужны продукту (источник данных, сервис, о котором речь), с `target="_blank" rel="noreferrer"`. Ссылку на канал, бота или репозиторий эксперимента ставь, только если задача прямо об этом просит, и бери её из `src/lib/links.ts`: `gameLinks.channel` (канал), `gameLinks.bot` (бот), `gameLinks.repo` (репозиторий), `gameLinks.site` (сам продукт).
+
+## Библиотеки
+
+Новые библиотеки не ставятся, но многое уже установлено. Основа: React 19, `react-router` (`Link`, `useNavigate`, `useParams`), Tailwind 4, компоненты shadcn/ui из `src/components/ui`, иконки `lucide-react`, `cn` из `@/lib/utils`. Остальное ниже: бери библиотеку, если она делает задачу проще и надёжнее, а не ради самой библиотеки. В сайт попадает только то, что импортирует какая-нибудь функция, и грузится только вместе с её страницей.
+
+Люди и знакомства:
+- `qrcode.react` — QR-код, например визитки: `<QRCodeSVG value={text} size={160} />`.
+- `@zxing/browser` — сканер QR-кода камерой телефона (`BrowserQRCodeReader`, `decodeFromVideoDevice`). Камеру включай только по нажатию кнопки, отказ в доступе и телефон без камеры показывай понятным текстом и давай ввести вручную. В прогоне проверки камеры нет: без неё страница тоже должна работать.
+- `fuse.js` — поиск людей по навыкам и интересам, который находит и с опечатками: `new Fuse(list, { keys: ['name', 'skills'] }).search(q)`.
+- `@xyflow/react` — граф связей, кто с кем знаком: `ReactFlow`, `Background`, `Controls`. Обязательно импортируй `import '@xyflow/react/dist/style.css'` и дай родителю высоту (`style={{ height: 360 }}`).
+- `@dicebear/core` и `@dicebear/collection` — аватарка, нарисованная из имени: `createAvatar(lorelei, { seed: name }).toDataUri()` и `<img src={...} alt="" />`. Такая картинка годится и в `AvatarImage`.
+- `ics` — файл встречи для календаря телефона: `createEvent({ title, start: [2026, 11, 28, 12, 0], duration: { minutes: 30 } })`, скачать через `Blob`.
+
+Интерфейс:
+- `motion` — анимации, перетаскивание и свайп карточек влево и вправо: `import { motion, AnimatePresence } from 'motion/react'`.
+- `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities` — перетаскивание в списках и на досках. На телефоне ручке перетаскивания дай класс `touch-none`.
+- `embla-carousel-react` — карусель: `const [ref] = useEmblaCarousel()`.
+- `sonner` — всплывающие уведомления: `<Toaster />` один раз внутри своей функции и `toast('Готово')`.
+- `vaul` — выдвижная панель снизу, если не хватает `Sheet` из shadcn. Внутри `Drawer.Content` всегда `Drawer.Title`.
+- `cmdk` — быстрый поиск по списку с клавиатуры: `Command`, `Command.Input`, `Command.List`, `Command.Item`.
+- `react-day-picker` версии 9 — календарь для выбора даты: `<DayPicker mode="single" locale={ru} />`, `ru` из `react-day-picker/locale`, стили `import 'react-day-picker/style.css'`.
+- `react-colorful` — выбор цвета: `<HexColorPicker color={c} onChange={setC} />`.
+- `@tanstack/react-table` версии 8 — таблица с сортировкой и фильтрами (`useReactTable`, `getCoreRowModel`, `flexRender`).
+- `@tanstack/react-virtual` — длинный список от сотни строк: `useVirtualizer`.
+
+Данные:
+- `react-hook-form`, `zod` версии 4 и `@hookform/resolvers` — формы с проверкой полей: `useForm({ resolver: zodResolver(schema) })`, `zodResolver` из `@hookform/resolvers/zod`. Ошибки полей показывай по-русски.
+- `zustand` — общее состояние нескольких компонентов функции: `create`. Что должно пережить перезагрузку, по-прежнему храни через `useLocalState`.
+- `idb-keyval` — хранилище в браузере для больших данных, например фото и файлов: `get`, `set`, ключ начинай с id функции.
+- `date-fns` — даты по-русски: `format(date, 'd MMMM', { locale: ru })`, `ru` из `date-fns/locale`.
+- `@faker-js/faker` — много правдоподобных вымышленных людей и текстов: только `import { fakerRU } from '@faker-js/faker'` и `fakerRU.seed(42)`, чтобы данные не менялись при каждом открытии. Библиотека тяжёлая: если хватает `demoPeople` или короткого своего списка, бери их.
+- `nanoid` — уникальные id: `nanoid()`.
+- `lodash-es` — мелкие помощники (`groupBy`, `shuffle`, `debounce`), только именованный импорт.
+- `papaparse` — CSV: `Papa.parse(text, { header: true })` и `Papa.unparse(rows)` для выгрузки.
+- `recharts` — графики: `LineChart`, `BarChart`, `PieChart`; размер задавай числами или клади `ResponsiveContainer` в родителя с высотой.
+
+Файлы, картинки и развлечения:
+- `html-to-image` — сохранить блок картинкой, например визитку: `toPng(ref.current)` по нажатию кнопки.
+- `jspdf` — PDF. Встроенные шрифты jsPDF не знают русских букв, поэтому русский текст в PDF клади картинкой: `toPng` из `html-to-image`, затем `doc.addImage(png, 'PNG', x, y, w, h)`.
+- `react-markdown` — показать текст с разметкой `**жирный**`, списками и ссылками: `<Markdown>{text}</Markdown>`.
+- `dompurify` — очистка HTML, если без вставки чужого HTML совсем не обойтись: `DOMPurify.sanitize(html)`. Лучше обходись без неё и без `dangerouslySetInnerHTML`.
+- `canvas-confetti` — конфетти: `confetti()` по нажатию.
+- `howler` — звуки: файл `mp3` до 300 КБ в папке функции, `new Howl({ src: [url] })`, играть только по нажатию.
 
 ## Внешний вид
 
 - Сначала телефон: ширина 390 px, без горизонтальной прокрутки, нажимаемые места не меньше 44 px, текст не мельче 12 px. На широком экране (от 1024 px) слева меню, содержимое шириной до 880 px.
 - Собирай функции из компонентов shadcn/ui (`src/components/ui`) и классов Tailwind. Компоненты уже в стиле TechSapiens, менять их внешний вид через `className` можно, но умеренно.
 - Цвета задавай классами ролей из таблицы ниже (`bg-primary`, `text-muted-foreground`, `bg-card`), а не `#ff008b`, `bg-pink-500` или `bg-white`: цвета продукта может перекрасить `src/product.json`, и вписанный руками цвет останется прежним.
-- Глобальные стили запрещены: никаких правил для `body`, `html`, `*` и тегов. Если нужен свой CSS, клади файл в папку функции и начинай все классы с id функции.
-- Новые библиотеки не ставь. Доступны: React 19, `react-router` (`Link`, `useNavigate`, `useParams`), Tailwind 4, компоненты shadcn/ui из `src/components/ui`, иконки `lucide-react`, `cn` из `@/lib/utils`. Пакеты `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge` стоят ради компонентов, в функциях их напрямую не импортируй.
+- Глобальные стили запрещены: никаких правил для `body`, `html`, `*` и тегов. Если нужен свой CSS, клади файл в папку функции и начинай все классы с id функции. Стили библиотек из раздела «Библиотеки» (`@xyflow/react/dist/style.css`, `react-day-picker/style.css`) импортировать можно: они задают только классы самой библиотеки.
+- Новые библиотеки не ставь, бери установленные: список в разделе «Библиотеки». Пакеты `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge` стоят ради компонентов, в функциях их напрямую не импортируй.
 - Тексты интерфейса только по-русски. Юмор приветствуется, грубость и политика нет.
 
 ### Стиль TechSapiens
