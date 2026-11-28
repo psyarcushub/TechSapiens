@@ -5,6 +5,7 @@ import {
   BotIcon,
   CheckIcon,
   ClockIcon,
+  CoinsIcon,
   DicesIcon,
   FastForwardIcon,
   HandshakeIcon,
@@ -46,6 +47,61 @@ export const feature: FeatureManifest = {
 
 const DAY_FORMS: [string, string, string] = ['день', 'дня', 'дней']
 const BATTERY_MAX = 3
+const COINS_START = 3
+const COINS_KEY = 'slot-match:coins'
+const COIN_FORMS: [string, string, string] = ['монетка', 'монетки', 'монеток']
+const CONNECTIONS_ANCHOR = 'slot-match-connections'
+
+/** Монетки из хранилища: битое значение считаем стартовым запасом, отрицательных не бывает. */
+function safeCoins(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : COINS_START
+}
+
+/** «Дзынь» монетки в прорези: короткий звук через Web Audio, без файлов. Тихо молчит, если звук недоступен. */
+function playCoinSound() {
+  try {
+    const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }
+    const Ctx = w.AudioContext ?? w.webkitAudioContext
+    if (!Ctx) return
+    const ctx = new Ctx()
+    const t = ctx.currentTime
+    const notes: [number, number][] = [
+      [1568, 0],
+      [2093, 0.09],
+      [1319, 0.32],
+    ]
+    for (const [freq, at] of notes) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, t + at)
+      gain.gain.setValueAtTime(0.0001, t + at)
+      gain.gain.exponentialRampToValueAtTime(0.18, t + at + 0.01)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.22)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(t + at)
+      osc.stop(t + at + 0.25)
+    }
+    window.setTimeout(() => {
+      try {
+        ctx.close().catch(() => undefined)
+      } catch {
+        // уже закрыт
+      }
+    }, 900)
+  } catch {
+    // без звука тоже работает: монетка падает анимацией
+  }
+}
+
+function scrollToConnections() {
+  try {
+    document.getElementById(CONNECTIONS_ANCHOR)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch {
+    // прокрутка не обязательна
+  }
+}
 
 interface Battery {
   week: string
@@ -356,6 +412,10 @@ function SlotMachine({
   const [lastDay, setLastDay] = useLocalState<string>('slot-match:last-day', '')
   const [battery, setBattery] = useLocalState<Battery>('home:battery', () => ({ week: weekKey(Date.now()), left: BATTERY_MAX }))
   const [nudge, setNudge] = useState(0)
+  const [coinsRaw, setCoins] = useLocalState<number>(COINS_KEY, COINS_START)
+  const coins = safeCoins(coinsRaw)
+  const [noCoinsHint, setNoCoinsHint] = useState(0)
+  const [coinDrops, setCoinDrops] = useState(0)
   const handledRequest = useRef(0)
 
   // Битое или странное значение в хранилище не должно ломать барабаны
@@ -407,18 +467,40 @@ function SlotMachine({
     return true
   }
 
+  /**
+   * Запуск барабанов. С обезьянкой бросок бесплатный. Без обезьянки нужна монетка:
+   * она со звоном падает в прорезь, счётчик уменьшается на 1, и барабаны сразу крутятся.
+   */
+  const startSpin = () => {
+    if (!canStart()) return
+    if (noMonkey) {
+      if (coins <= 0) {
+        setNoCoinsHint((n) => n + 1)
+        return
+      }
+      setCoins((n) => Math.max(0, safeCoins(n) - 1))
+      setCoinDrops((n) => n + 1)
+      setNoCoinsHint(0)
+      playCoinSound()
+    }
+    setPhase('throwing')
+  }
+
   const arm = () => {
     if (canStart()) setPhase('armed')
   }
-  const throwIt = () => {
-    if (canStart()) setPhase('throwing')
+
+  // Если агенты ещё не договорились, любая кнопка запуска сначала договаривается, потом крутит
+  const launch = () => {
+    if (locked) onRequestSpin()
+    else startSpin()
   }
 
-  // Большая кнопка «Крутить барабаны»: сразу бросок, без промежуточного шага
+  // Большая кнопка «Крутить барабаны» сверху страницы: сразу запуск, без промежуточного шага
   useEffect(() => {
     if (spinRequest <= handledRequest.current || locked) return
     handledRequest.current = spinRequest
-    if (canStart()) setPhase('throwing')
+    startSpin()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spinRequest, locked])
 
@@ -433,8 +515,10 @@ function SlotMachine({
   // Обезьянка бросает, потом барабаны
   useEffect(() => {
     if (phase !== 'throwing') return
-    const id = window.setTimeout(() => setPhase('spinning'), 1300)
+    // Монетка падает быстрее, чем летит какашка
+    const id = window.setTimeout(() => setPhase('spinning'), noMonkey ? 700 : 1300)
     return () => window.clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase])
 
   useEffect(() => {
@@ -479,9 +563,21 @@ function SlotMachine({
   const shownReels = reels.map((r, i) => (phase === 'spinning' && stopped > i && winner ? winner.emoji : r))
 
   return (
-    <section className="poster flex flex-col gap-4 rounded-sheet p-5">
-      <p className="label-caps text-xs">Шаг 2 · слот-машина</p>
-      <h2 className="text-2xl leading-tight">{noMonkey ? 'Монетка и рычаг' : 'Обезьянка, какашка, яблоко'}</h2>
+    <section className="poster flex flex-col gap-3 rounded-sheet p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="label-caps text-xs">Шаг 2 · слот-машина</p>
+          <h2 className="text-xl leading-tight">{noMonkey ? 'Монетка и рычаг' : 'Обезьянка, какашка, яблоко'}</h2>
+        </div>
+        <Badge
+          variant="outline"
+          className={cn('shrink-0 text-sm', coinDrops > 0 && 'anim-pop')}
+          key={coinDrops}
+          aria-label={`В кошельке ${countLabel(coins, COIN_FORMS)}`}
+        >
+          🪙 × {coins}
+        </Badge>
+      </div>
 
       <div className="flex min-h-12 items-center gap-3 rounded-xl bg-ink-2 px-3">
         <Label htmlFor="slot-match-no-monkey" className="flex flex-1 flex-col items-start gap-0.5 text-on-ink">
@@ -502,7 +598,7 @@ function SlotMachine({
       </div>
 
       {noMonkey ? (
-        <LeverStage phase={phase} />
+        <LeverStage phase={phase} coins={coins} drop={coinDrops} />
       ) : (
         <div className="relative h-16 overflow-hidden rounded-xl bg-ink-2">
           <span className="home-mascot absolute left-2 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
@@ -539,37 +635,72 @@ function SlotMachine({
         ))}
       </div>
 
+      {/* Кнопки сразу под барабанами: на телефоне барабаны и обе кнопки видны без прокрутки */}
+      <div className="flex flex-col gap-2">
+        {noMonkey ? (
+          <Button size="lg" disabled={busy} onClick={launch} className="w-full">
+            <CoinsIcon data-icon="inline-start" />
+            {coins > 0 ? `Опустить монетку (${coins})` : 'Опустить монетку'}
+          </Button>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              size="lg"
+              variant={phase === 'armed' ? 'secondary' : 'default'}
+              disabled={busy}
+              onClick={locked ? launch : arm}
+            >
+              💩 Взять
+            </Button>
+            <Button size="lg" disabled={busy} onClick={launch}>
+              🍎 Бросить
+            </Button>
+          </div>
+        )}
+        <Button size="lg" variant="outline" disabled={busy} onClick={launch} className="w-full">
+          <DicesIcon data-icon="inline-start" />
+          {busy ? 'Барабаны крутятся…' : 'Крутить барабан'}
+        </Button>
+        <p className="text-xs opacity-80">
+          {noMonkey ? 'Крутка без обезьянки стоит 1 🪙 · ' : 'Обезьянка кидается бесплатно · '}
+          соцбатарейка: {countLabel(batteryLeft, ['знакомство', 'знакомства', 'знакомств'])} до понедельника · одна крутка в день
+        </p>
+      </div>
+
+      {locked && !busy && (
+        <p className="rounded-xl bg-ink-2 p-3 text-sm">
+          Агенты ещё не договорились. Жмите любую кнопку: они договорятся за секунду, и барабаны сразу закрутятся.
+        </p>
+      )}
+
+      {noMonkey && coins <= 0 && !busy && (
+        <div
+          key={`coins-${noCoinsHint}`}
+          role="status"
+          className={cn('flex flex-col gap-2 rounded-xl border border-primary bg-ink-2 p-3', noCoinsHint > 0 && 'anim-pop')}
+        >
+          <p className="flex items-center gap-2 text-base font-semibold">
+            <CoinsIcon className="size-5 shrink-0 text-primary" />
+            Монетки кончились
+          </p>
+          <p className="text-sm">
+            Монетки не покупаются, а зарабатываются: в «Моих связях» ниже нажмите «Сделали что-то вместе» у любого
+            человека — созвонились, помогли, выпили кофе — и получите +1 🪙. А обезьянка кидается бесплатно.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={scrollToConnections}>
+              Где взять монетку
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setNoMonkey(false)}>
+              🐒 Позвать обезьянку
+            </Button>
+          </div>
+        </div>
+      )}
+
       <p className="text-sm opacity-80">
         В барабанах {countLabel(pool.length, ['кандидат', 'кандидата', 'кандидатов'])}: только одобренные обоими агентами.
       </p>
-
-      {locked ? (
-        <div className="flex flex-col gap-3 rounded-xl bg-ink-2 p-3">
-          <p className="text-sm">Агенты ещё не договорились, барабаны пустые. Нажмите, и они договорятся за секунду, а барабаны сразу закрутятся.</p>
-          <Button size="lg" onClick={onRequestSpin}>
-            <DicesIcon data-icon="inline-start" />
-            Крутить барабан
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-2 gap-2">
-            <Button size="lg" variant={phase === 'armed' ? 'secondary' : 'default'} disabled={busy} onClick={arm}>
-              {noMonkey ? '🪙 Монетка' : '💩 Взять'}
-            </Button>
-            <Button size="lg" disabled={busy} onClick={throwIt}>
-              {noMonkey ? '🕹️ Рычаг' : '🍎 Бросить'}
-            </Button>
-          </div>
-          <Button size="lg" variant="outline" disabled={busy} onClick={throwIt}>
-            <DicesIcon data-icon="inline-start" />
-            {busy ? 'Барабаны крутятся…' : 'Крутить барабан одной кнопкой'}
-          </Button>
-          <p className="text-xs opacity-80">
-            Соцбатарейка: {countLabel(batteryLeft, ['знакомство', 'знакомства', 'знакомств'])} до понедельника · одна крутка в день
-          </p>
-        </div>
-      )}
 
       {block && !busy && (
         <div
@@ -605,27 +736,33 @@ function SlotMachine({
   )
 }
 
-/** Нейтральный запуск: монетка падает в щель, рычаг опускается. */
-function LeverStage({ phase }: { phase: Phase }) {
-  const coinIn = phase === 'armed' || phase === 'throwing'
+/** Нейтральный запуск: монетка со звоном падает в прорезь, рычаг опускается сам. */
+function LeverStage({ phase, coins, drop }: { phase: Phase; coins: number; drop: number }) {
+  const falling = phase === 'throwing'
   const pulled = phase === 'throwing' || phase === 'spinning'
   return (
     <div className="relative flex h-16 items-center justify-between overflow-hidden rounded-xl bg-ink-2 px-4">
-      <div className="relative flex h-12 w-16 items-end justify-center" aria-hidden>
-        <span className="absolute bottom-1 h-1.5 w-10 rounded-full bg-on-ink/40" />
+      <div className="relative flex h-14 w-16 items-start justify-center" aria-hidden>
+        <span className="absolute bottom-2 z-10 h-1.5 w-10 rounded-full bg-primary" />
+        <span className="absolute inset-x-0 bottom-0 z-20 h-2 bg-ink-2" />
         <motion.span
-          className="absolute text-3xl"
-          initial={false}
-          animate={coinIn ? { y: 18, opacity: phase === 'throwing' ? 0 : 1, rotateY: 360 } : { y: -6, opacity: 1, rotateY: 0 }}
-          transition={{ duration: 0.6, ease: 'easeInOut' }}
+          key={drop}
+          className="absolute top-0 text-3xl"
+          initial={falling ? { y: -10, opacity: 1, rotateY: 0 } : false}
+          animate={
+            falling
+              ? { y: [-10, 8, 34], opacity: [1, 1, 0], rotateY: [0, 180, 360] }
+              : { y: 0, opacity: phase === 'spinning' || coins <= 0 ? 0.25 : 1, rotateY: 0 }
+          }
+          transition={{ duration: falling ? 0.65 : 0.3, ease: 'easeIn' }}
         >
           🪙
         </motion.span>
       </div>
-      <p className="flex-1 text-center text-sm opacity-80">
-        {phase === 'idle' && 'Опусти монетку'}
-        {phase === 'armed' && 'Монетка внутри, дёргай рычаг'}
-        {phase === 'throwing' && 'Щёлк!'}
+      <p className="flex-1 text-center text-sm opacity-80" aria-live="polite">
+        {phase === 'idle' && (coins > 0 ? 'Опусти монетку' : 'Кошелёк пуст')}
+        {phase === 'armed' && 'Опусти монетку'}
+        {phase === 'throwing' && 'Дзынь! Монетка в прорези'}
         {phase === 'spinning' && 'Барабаны крутятся…'}
         {phase === 'done' && 'Готово ✨'}
       </p>
@@ -728,6 +865,9 @@ function Connections({ newPerson }: { newPerson: Candidate | null }) {
   const [realNow, setRealNow] = useState(() => Date.now())
   const [shift, setShift] = useLocalState<number>('slot-match:shift-days', 0)
   const [list, setList] = useLocalState<Connection[]>('slot-match:connections', () => demoConnections(Date.now()))
+  const [coinsRaw, setCoins] = useLocalState<number>(COINS_KEY, COINS_START)
+  const coins = safeCoins(coinsRaw)
+  const [earned, setEarned] = useState('')
   const now = realNow + shift * DAY
 
   useEffect(() => {
@@ -753,6 +893,9 @@ function Connections({ newPerson }: { newPerson: Candidate | null }) {
         c.id === id ? { ...c, expiresAt: now + LIFE_DAYS * DAY, deeds: (c.deeds ?? 0) + 1 } : c,
       ),
     )
+    // Дело вместе — это и есть заработок: +1 монетка для слот-машины
+    setCoins((n) => safeCoins(n) + 1)
+    setEarned(id)
   }
 
   const add = (p: Candidate) => {
@@ -766,13 +909,16 @@ function Connections({ newPerson }: { newPerson: Candidate | null }) {
   const hasNew = newPerson ? safe.some((c) => c.id === newPerson.id && c.expiresAt > now) : true
 
   return (
-    <section className="flex flex-col gap-3">
+    <section id={CONNECTIONS_ANCHOR} className="flex scroll-mt-20 flex-col gap-3">
       <div>
         <p className="label-caps text-xs text-primary">Шаг 3</p>
         <h2 className="text-2xl lg:text-4xl">Мои связи</h2>
         <p className="text-sm text-muted-foreground">
-          Каждая связь живёт 30 дней. Сделали что-то вместе — ещё 30. Ничего не сделали — связь тает, как снеговик в
-          Батуми.
+          Каждая связь живёт 30 дней. Сделали что-то вместе — ещё 30 и +1 🪙 для слот-машины. Ничего не сделали — связь
+          тает, как снеговик в Батуми.
+        </p>
+        <p className="mt-1 text-sm">
+          В кошельке: <span className="font-semibold">{countLabel(coins, COIN_FORMS)}</span>
         </p>
       </div>
 
@@ -834,6 +980,7 @@ function Connections({ newPerson }: { newPerson: Candidate | null }) {
                   <HandshakeIcon data-icon="inline-start" />
                   Сделали что-то вместе
                 </Button>
+                {earned === c.id && <p className="text-xs text-primary anim-pop">+1 🪙 в кошелёк. Можно крутить без обезьянки.</p>}
               </CardContent>
             )}
           </Card>
