@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { VouchProfile } from './VouchProfile'
 
 export const feature: FeatureManifest = {
   id: 'profile-by-others',
@@ -17,7 +18,7 @@ export const feature: FeatureManifest = {
   kind: 'page',
   order: 110,
   component: ProfileByOthers,
-  authors: [],
+  authors: ['Alexey B.'],
 }
 
 type SourceId = 'projects' | 'code' | 'posts' | 'calendar'
@@ -50,6 +51,8 @@ function ProfileByOthers() {
 
   return (
     <div className="flex flex-col gap-8">
+      <VouchProfile />
+
       {screen && <ScreenBlocks blocks={screen.blocks} screenId={screen.id} />}
 
       <section className="flex flex-col gap-3">

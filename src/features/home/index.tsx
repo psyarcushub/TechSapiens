@@ -9,9 +9,11 @@ import { useLocalState } from '../../lib/store'
 import { countLabel } from '../../lib/format'
 import { EmptyState, Icon, Section } from '../../ui'
 import { Button } from '@/components/ui/button'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { cn } from '@/lib/utils'
 import { UnexpectedWeek } from './UnexpectedWeek'
 import { NewcomerWidget } from './NewcomerWidget'
+import { NeedCanStarter, TodayStep } from './TodayStep'
 
 export const feature: FeatureManifest = {
   id: 'home',
@@ -20,7 +22,7 @@ export const feature: FeatureManifest = {
   kind: 'page',
   order: 0,
   component: HomePage,
-  authors: ['Daniel'],
+  authors: ['Daniel', 'Sofia'],
 }
 
 const BATTERY_MAX = 3
@@ -89,6 +91,15 @@ function HomePage() {
 
   return (
     <div className="flex flex-col gap-7">
+      <TodayStep />
+
+      <NeedCanStarter />
+
+      <Accordion type="single" collapsible className="rounded-sheet border border-border px-4">
+        <AccordionItem value="more" className="border-none">
+          <AccordionTrigger className="min-h-12 text-lg font-semibold">Ещё</AccordionTrigger>
+          <AccordionContent>
+            <div className="flex flex-col gap-7 pt-2">
       <ProductHero />
 
       <NewcomerWidget />
@@ -140,6 +151,10 @@ function HomePage() {
           text="Сначала Гермес выберет стартап, потом соберёт функции по промптам участников."
         />
       )}
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
 
       {hasAudit && (
         <Link
