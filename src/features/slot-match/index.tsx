@@ -1,0 +1,577 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { motion } from 'motion/react'
+import {
+  BotIcon,
+  CheckIcon,
+  ClockIcon,
+  FastForwardIcon,
+  HandshakeIcon,
+  MessageCircleQuestionIcon,
+  PlayIcon,
+  RotateCcwIcon,
+  SparklesIcon,
+  SnowflakeIcon,
+  UserPlusIcon,
+  XIcon,
+} from 'lucide-react'
+import type { FeatureManifest } from '../../app/types'
+import { ScreenBlocks } from '../../app/ScreenBlocks'
+import { product } from '../../lib/product'
+import { useLocalState } from '../../lib/store'
+import { countLabel } from '../../lib/format'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { CANDIDATES, DAY, LIFE_DAYS, ME, demoConnections } from './data'
+import type { Candidate, Connection } from './data'
+
+export const feature: FeatureManifest = {
+  id: 'slot-match',
+  title: 'Слот-знакомства',
+  short: 'Слоты',
+  icon: 'casino',
+  kind: 'page',
+  order: 10,
+  component: SlotMatch,
+  authors: ['Nikita'],
+}
+
+const DAY_FORMS: [string, string, string] = ['день', 'дня', 'дней']
+
+function SlotMatch() {
+  const screen = product.screens.find((s) => s.id === 'slot-match')
+  const blocks = screen?.blocks ?? []
+  const topBlocks = blocks.filter((b) => b.kind === 'intro' || b.kind === 'chips')
+  const restBlocks = blocks.filter((b) => b.kind !== 'intro' && b.kind !== 'chips')
+
+  const [negotiated, setNegotiated] = useLocalState<boolean>('slot-match:negotiated', false)
+  const [resultId, setResultId] = useLocalState<string>('slot-match:result', '')
+  const approved = useMemo(() => CANDIDATES.filter((c) => c.approved), [])
+  const rejected = useMemo(() => CANDIDATES.filter((c) => !c.approved), [])
+  const result = CANDIDATES.find((c) => c.id === resultId && c.approved) ?? null
+
+  return (
+    <div className="flex flex-col gap-8">
+      {topBlocks.length > 0 && <ScreenBlocks blocks={topBlocks} screenId="slot-match" />}
+
+      <Negotiation done={negotiated} onDone={() => setNegotiated(true)} onRestart={() => setNegotiated(false)} />
+
+      <SlotMachine
+        locked={!negotiated}
+        pool={approved}
+        onResult={(c) => setResultId(c.id)}
+      />
+
+      {negotiated && result && <AgentNoteCard person={result} />}
+
+      {negotiated && <RejectedList list={rejected} />}
+
+      <Connections newPerson={negotiated ? result : null} />
+
+      {restBlocks.length > 0 && <ScreenBlocks blocks={restBlocks} screenId="slot-match" />}
+    </div>
+  )
+}
+
+/* ---------- 1. Переговоры агентов ---------- */
+
+interface ChatLine {
+  side: 'me' | 'them'
+  who: string
+  text: string
+}
+
+function buildChat(): ChatLine[] {
+  const lines: ChatLine[] = [
+    { side: 'me', who: 'Ваш агент', text: `Мне нужно: ${ME.need}. Я могу: ${ME.can}. Кто на связи?` },
+  ]
+  for (const c of CANDIDATES) {
+    lines.push({ side: 'me', who: `Ваш агент → ${c.name}`, text: c.mine })
+    lines.push({ side: 'them', who: `Агент: ${c.name}, ${c.role}`, text: c.theirs })
+  }
+  const ok = CANDIDATES.filter((c) => c.approved).length
+  lines.push({ side: 'me', who: 'Ваш агент', text: `Итого: ${ok} из ${CANDIDATES.length} одобрены обоими. Кладу их в барабаны.` })
+  return lines
+}
+
+function Negotiation({ done, onDone, onRestart }: { done: boolean; onDone: () => void; onRestart: () => void }) {
+  const chat = useMemo(buildChat, [])
+  const [shown, setShown] = useState(done ? chat.length : 0)
+  const [running, setRunning] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!running) return
+    const id = window.setInterval(() => {
+      setShown((n) => Math.min(n + 1, chat.length))
+    }, 450)
+    return () => window.clearInterval(id)
+  }, [running, chat.length])
+
+  useEffect(() => {
+    if (running && shown >= chat.length) {
+      setRunning(false)
+      onDone()
+    }
+  }, [running, shown, chat.length, onDone])
+
+  useEffect(() => {
+    const box = boxRef.current
+    if (box) box.scrollTop = box.scrollHeight
+  }, [shown])
+
+  const start = () => {
+    setShown(0)
+    setRunning(true)
+  }
+  const skip = () => {
+    setShown(chat.length)
+    setRunning(false)
+    onDone()
+  }
+  const restart = () => {
+    onRestart()
+    start()
+  }
+
+  const visible = chat.slice(0, done && !running ? chat.length : shown)
+  const showVerdicts = done && !running
+
+  return (
+    <Card>
+      <CardHeader>
+        <p className="label-caps text-xs text-primary">Шаг 1 · агенты-привратники</p>
+        <CardTitle className="text-xl">Агенты договариваются</CardTitle>
+        <CardDescription>
+          Перед прокруткой ваш агент сверяет «Мне нужно» и «Я могу» с агентами 8 кандидатов. В барабаны попадут только
+          те, кого одобрили оба.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <div className="grid grid-cols-1 gap-2 rounded-xl bg-muted p-3 text-sm sm:grid-cols-2">
+          <p>
+            <span className="font-semibold">Мне нужно:</span> {ME.need}
+          </p>
+          <p>
+            <span className="font-semibold">Я могу:</span> {ME.can}
+          </p>
+        </div>
+
+        {visible.length > 0 && (
+          <div ref={boxRef} className="flex max-h-80 flex-col gap-2 overflow-y-auto rounded-xl border border-border p-3">
+            {visible.map((line, i) => (
+              <div
+                key={i}
+                className={cn(
+                  'flex max-w-[85%] flex-col gap-0.5 rounded-xl px-3 py-2 text-sm animate-in fade-in-0 slide-in-from-bottom-2',
+                  line.side === 'me' ? 'self-end bg-primary text-primary-foreground' : 'self-start bg-muted',
+                )}
+              >
+                <span className="text-xs font-semibold opacity-80">{line.who}</span>
+                <span>{line.text}</span>
+              </div>
+            ))}
+            {running && (
+              <p className="self-start text-xs text-muted-foreground animate-pulse">агенты печатают…</p>
+            )}
+          </div>
+        )}
+
+        <p className="text-xs text-muted-foreground">ИИ понарошку: заготовленные ответы</p>
+
+        <div className="flex flex-wrap gap-2">
+          {!running && !done && (
+            <Button size="lg" onClick={start}>
+              <BotIcon data-icon="inline-start" />
+              Запустить переговоры
+            </Button>
+          )}
+          {running && (
+            <Button variant="outline" onClick={skip}>
+              <FastForwardIcon data-icon="inline-start" />
+              Пропустить
+            </Button>
+          )}
+          {done && !running && (
+            <Button variant="outline" onClick={restart}>
+              <RotateCcwIcon data-icon="inline-start" />
+              Переговорить заново
+            </Button>
+          )}
+        </div>
+
+        {showVerdicts && (
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {CANDIDATES.map((c) => (
+              <li
+                key={c.id}
+                className={cn(
+                  'flex items-center gap-3 rounded-xl border border-border p-2',
+                  !c.approved && 'opacity-60',
+                )}
+              >
+                <span className="text-2xl" aria-hidden>
+                  {c.emoji}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">
+                    {c.name}, {c.role}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">может: {c.can}</p>
+                </div>
+                {c.approved ? (
+                  <Badge>
+                    <CheckIcon />
+                    одобрено обоими
+                  </Badge>
+                ) : (
+                  <Badge variant="outline">
+                    <XIcon />
+                    отклонено
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/* ---------- Слот-машина с обезьянкой ---------- */
+
+type Phase = 'idle' | 'armed' | 'throwing' | 'spinning' | 'done'
+
+function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candidate[]; onResult: (c: Candidate) => void }) {
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [spins, setSpins] = useLocalState<number>('slot-match:spins', 0)
+  const [reels, setReels] = useState<string[]>(['🍒', '🍋', '🔔'])
+  const [stopped, setStopped] = useState(0)
+
+  const winner = pool.length > 0 ? pool[spins % pool.length] : null
+
+  // Обезьянка бросает, потом барабаны
+  useEffect(() => {
+    if (phase !== 'throwing') return
+    const id = window.setTimeout(() => setPhase('spinning'), 1300)
+    return () => window.clearTimeout(id)
+  }, [phase])
+
+  useEffect(() => {
+    if (phase !== 'spinning' || !winner || pool.length === 0) return
+    setStopped(0)
+    let tick = 0
+    const spin = window.setInterval(() => {
+      tick += 1
+      setReels((prev) => prev.map((_, i) => pool[(tick + i * 3) % pool.length]?.emoji ?? '🐒'))
+    }, 90)
+    const t1 = window.setTimeout(() => setStopped(1), 1100)
+    const t2 = window.setTimeout(() => setStopped(2), 1500)
+    const t3 = window.setTimeout(() => {
+      window.clearInterval(spin)
+      setStopped(3)
+      setReels([winner.emoji, winner.emoji, winner.emoji])
+      setPhase('done')
+      setSpins((n) => n + 1)
+      onResult(winner)
+    }, 1900)
+    return () => {
+      window.clearInterval(spin)
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+      window.clearTimeout(t3)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase])
+
+  const shownReels = reels.map((r, i) => (phase === 'spinning' && stopped > i && winner ? winner.emoji : r))
+  const busy = phase === 'throwing' || phase === 'spinning'
+
+  return (
+    <section className="poster flex flex-col gap-4 rounded-sheet p-5">
+      <p className="label-caps text-xs">Шаг 2 · слот-машина</p>
+      <h2 className="text-2xl leading-tight">Обезьянка, какашка, яблоко</h2>
+
+      <div className="relative h-16 overflow-hidden rounded-xl bg-ink-2">
+        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
+          🐒
+        </span>
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
+          {phase === 'spinning' || phase === 'done' ? '💥' : '🍎'}
+        </span>
+        {phase === 'throwing' && (
+          <motion.span
+            className="absolute top-1/2 text-3xl"
+            initial={{ left: '12%', y: '-50%', rotate: 0 }}
+            animate={{ left: '80%', y: ['-50%', '-120%', '-50%'], rotate: 720 }}
+            transition={{ duration: 1.2, ease: 'easeInOut' }}
+            aria-hidden
+          >
+            💩
+          </motion.span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        {shownReels.map((r, i) => (
+          <div
+            key={i}
+            className={cn(
+              'flex h-20 items-center justify-center rounded-xl border-2 border-primary bg-background text-4xl',
+              phase === 'spinning' && stopped <= i && 'animate-pulse',
+            )}
+          >
+            {r}
+          </div>
+        ))}
+      </div>
+
+      <p className="text-sm opacity-80">
+        В барабанах {countLabel(pool.length, ['кандидат', 'кандидата', 'кандидатов'])}: только одобренные обоими агентами.
+      </p>
+
+      {locked ? (
+        <p className="rounded-xl bg-ink-2 p-3 text-sm">Сначала пусть агенты договорятся: барабаны пустые, пока никто никого не одобрил.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            size="lg"
+            variant={phase === 'armed' ? 'secondary' : 'default'}
+            disabled={busy}
+            onClick={() => setPhase('armed')}
+          >
+            💩 Взять
+          </Button>
+          <Button
+            size="lg"
+            disabled={phase !== 'armed'}
+            onClick={() => setPhase('throwing')}
+          >
+            🍎 Бросить
+          </Button>
+        </div>
+      )}
+
+      {phase === 'done' && winner && (
+        <p className="text-lg anim-pop">
+          Выпало: <span className="font-semibold">{winner.name}</span>, {winner.role}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/* ---------- 2. Записка агента ---------- */
+
+function AgentNoteCard({ person }: { person: Candidate }) {
+  const note = person.note
+  if (!note) return null
+  const points = [
+    { Icon: SparklesIcon, title: 'Зачем вам говорить', text: note.why },
+    { Icon: MessageCircleQuestionIcon, title: 'О чём спросить', text: note.ask },
+    { Icon: ClockIcon, title: 'Что сделать вместе за 10 минут', text: note.together },
+  ]
+  return (
+    <Card className="anim-pop">
+      <CardHeader>
+        <div className="flex items-center gap-3">
+          <Avatar size="lg" className="ring-2 ring-primary">
+            <AvatarFallback className="text-xl">{person.emoji}</AvatarFallback>
+          </Avatar>
+          <div>
+            <p className="label-caps text-xs text-primary">Записка от агента</p>
+            <CardTitle className="text-xl">
+              {person.name}, {person.role}
+            </CardTitle>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <ol className="flex flex-col gap-3">
+          {points.map((p, i) => (
+            <li key={p.title} className="flex gap-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                <p.Icon className="size-4" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold">
+                  {i + 1}. {p.title}
+                </p>
+                <p className="text-sm">{p.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="text-xs text-muted-foreground">Записку написал ИИ понарошку: заготовленные ответы</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+/* ---------- 2. Кого агент отклонил ---------- */
+
+function RejectedList({ list }: { list: Candidate[] }) {
+  if (list.length === 0) return null
+  return (
+    <Accordion type="single" collapsible className="rounded-xl border border-border px-4">
+      <AccordionItem value="rejected">
+        <AccordionTrigger className="min-h-11">
+          Кого агент отклонил ({list.length})
+        </AccordionTrigger>
+        <AccordionContent>
+          <ul className="flex flex-col gap-3">
+            {list.map((c) => (
+              <li key={c.id} className="flex gap-3">
+                <span className="text-2xl" aria-hidden>
+                  {c.emoji}
+                </span>
+                <div>
+                  <p className="text-sm font-semibold">
+                    {c.name}, {c.role}
+                  </p>
+                  <p className="text-sm">{c.reason ?? 'Агент постеснялся объяснить, но это не про вас.'}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  )
+}
+
+/* ---------- 3. Мои связи на 30 дней ---------- */
+
+function Connections({ newPerson }: { newPerson: Candidate | null }) {
+  const [realNow, setRealNow] = useState(() => Date.now())
+  const [shift, setShift] = useLocalState<number>('slot-match:shift-days', 0)
+  const [list, setList] = useLocalState<Connection[]>('slot-match:connections', () => demoConnections(Date.now()))
+  const now = realNow + shift * DAY
+
+  useEffect(() => {
+    const id = window.setInterval(() => setRealNow(Date.now()), 60_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const safe = Array.isArray(list) ? list.filter((c) => c && typeof c.expiresAt === 'number') : []
+  const expiredCount = safe.filter((c) => c.expiresAt <= now).length
+
+  // Растаявшие связи исчезают через несколько секунд
+  useEffect(() => {
+    if (expiredCount === 0) return
+    const id = window.setTimeout(() => {
+      setList((prev) => (Array.isArray(prev) ? prev.filter((c) => c && c.expiresAt > realNow + shift * DAY) : []))
+    }, 6000)
+    return () => window.clearTimeout(id)
+  }, [expiredCount, realNow, shift, setList])
+
+  const extend = (id: string) => {
+    setList((prev) =>
+      (Array.isArray(prev) ? prev : []).map((c) =>
+        c.id === id ? { ...c, expiresAt: now + LIFE_DAYS * DAY, deeds: (c.deeds ?? 0) + 1 } : c,
+      ),
+    )
+  }
+
+  const add = (p: Candidate) => {
+    setList((prev) => {
+      const arr = Array.isArray(prev) ? prev : []
+      const rest = arr.filter((c) => c.id !== p.id)
+      return [{ id: p.id, name: p.name, role: p.role, emoji: p.emoji, expiresAt: now + LIFE_DAYS * DAY, deeds: 0 }, ...rest]
+    })
+  }
+
+  const hasNew = newPerson ? safe.some((c) => c.id === newPerson.id && c.expiresAt > now) : true
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div>
+        <p className="label-caps text-xs text-primary">Шаг 3</p>
+        <h2 className="text-2xl lg:text-4xl">Мои связи</h2>
+        <p className="text-sm text-muted-foreground">
+          Каждая связь живёт 30 дней. Сделали что-то вместе — ещё 30. Ничего не сделали — связь тает, как снеговик в
+          Батуми.
+        </p>
+      </div>
+
+      {newPerson && !hasNew && (
+        <Button size="lg" onClick={() => add(newPerson)}>
+          <UserPlusIcon data-icon="inline-start" />
+          Добавить {newPerson.name} в связи
+        </Button>
+      )}
+
+      {safe.length === 0 && (
+        <Card size="sm" className="text-center">
+          <CardHeader>
+            <CardTitle>Связей пока нет</CardTitle>
+            <CardDescription>Крутите барабаны: первая связь выпадет сегодня.</CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+
+      {safe.map((c) => {
+        const left = Math.max(0, Math.ceil((c.expiresAt - now) / DAY))
+        const melted = c.expiresAt <= now
+        const almost = !melted && left <= 3
+        return (
+          <Card
+            key={c.id}
+            size="sm"
+            className={cn('transition-all duration-1000', melted && 'scale-95 opacity-40 grayscale')}
+          >
+            <CardHeader>
+              <div className="flex items-center gap-3">
+                <Avatar size="lg" className={cn(!melted && 'ring-2 ring-primary')}>
+                  <AvatarFallback className="text-xl">{melted ? '💧' : c.emoji}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <CardTitle className="truncate">
+                    {c.name}, {c.role}
+                  </CardTitle>
+                  <CardDescription>
+                    {melted ? (
+                      <span className="flex items-center gap-1">
+                        <SnowflakeIcon className="size-4" /> связь растаяла
+                      </span>
+                    ) : (
+                      <>
+                        осталось {countLabel(left, DAY_FORMS)} из {LIFE_DAYS}
+                        {c.deeds > 0 ? ` · вместе: ${c.deeds}` : ''}
+                      </>
+                    )}
+                  </CardDescription>
+                </div>
+                {almost && <Badge variant="destructive">тает</Badge>}
+              </div>
+            </CardHeader>
+            {!melted && (
+              <CardContent className="flex flex-col gap-3">
+                <Progress value={(left / LIFE_DAYS) * 100} />
+                <Button variant={almost ? 'default' : 'outline'} className="min-h-11" onClick={() => extend(c.id)}>
+                  <HandshakeIcon data-icon="inline-start" />
+                  Сделали что-то вместе
+                </Button>
+              </CardContent>
+            )}
+          </Card>
+        )
+      })}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="ghost" className="min-h-11" onClick={() => setShift((s) => (typeof s === 'number' ? s : 0) + 1)}>
+          <PlayIcon data-icon="inline-start" />
+          Промотать день
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          Машина времени понарошку{shift > 0 ? `: +${countLabel(shift, DAY_FORMS)}` : ''}. Связи хранятся в этом браузере.
+        </span>
+      </div>
+    </section>
+  )
+}
