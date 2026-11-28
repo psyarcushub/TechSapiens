@@ -15,6 +15,7 @@ import { UnexpectedWeek } from './UnexpectedWeek'
 import { NewcomerWidget } from './NewcomerWidget'
 import { NeedCanStarter, TodayStep } from './TodayStep'
 import { KittyMode } from './KittyMode'
+import { HomeHero, PeopleShowcase } from './Showcase'
 
 export const feature: FeatureManifest = {
   id: 'home',
@@ -23,7 +24,7 @@ export const feature: FeatureManifest = {
   kind: 'page',
   order: 0,
   component: HomePage,
-  authors: ['Daniel', 'Sofia'],
+  authors: ['Daniel', 'Sofia', 'Syuzana', 'Eugene U.'],
 }
 
 const BATTERY_MAX = 3
@@ -92,6 +93,10 @@ function HomePage() {
 
   return (
     <div className="flex flex-col gap-7">
+      <HomeHero />
+
+      <PeopleShowcase />
+
       <TodayStep />
 
       <NeedCanStarter />

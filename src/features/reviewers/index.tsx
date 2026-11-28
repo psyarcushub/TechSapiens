@@ -172,7 +172,7 @@ function Reviewers() {
 
       {duckTarget && (
         <Alert>
-          <span className="text-xl leading-none" aria-hidden>
+          <span className="home-mascot text-xl leading-none" aria-hidden>
             🦆
           </span>
           <AlertTitle>Кря! Напоминание от уточки</AlertTitle>

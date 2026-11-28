@@ -1,0 +1,74 @@
+/* «Деловой режим»: включён по умолчанию. Выключается классом home-nobiz на html,
+   а розовый режим Hello Kitty (класс home-kitty) его тоже отключает.
+   Все правила начинаются с html:not(.home-nobiz):not(.home-kitty). */
+
+html:not(.home-nobiz):not(.home-kitty) {
+  --surface-2: #f1f4f7;
+  --surface-3: #e3e8ee;
+  --fg: #0f1b2a;
+  --muted: #546273;
+  --subtle: #7d8a99;
+  --line: #dde3ea;
+  --line-strong: #c3ccd6;
+
+  --ink: #14202e;
+  --ink-2: #2a3644;
+
+  --brand: #2b5a8c;
+  --on-brand: #ffffff;
+  --brand-soft: #e6edf5;
+  --brand-strong: #1e4470;
+  --brand-line: #b8cce0;
+
+  --accent: #6c8299;
+  --on-accent: #ffffff;
+  --accent-soft: #eef2f6;
+  --accent-strong: #44586e;
+  --accent-line: #cbd5e0;
+
+  --hero-to: #4a78a8;
+  --on-hero: #ffffff;
+
+  --chart-3: #4f7cac;
+  --chart-4: #1e3a5f;
+
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  --font-sans: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, system-ui, sans-serif;
+}
+
+html:not(.home-nobiz):not(.home-kitty) .dark {
+  --brand: #5b8fc7;
+  --on-brand: #ffffff;
+  --brand-soft: #16263a;
+  --brand-strong: #9bc0e6;
+  --brand-line: #2b4766;
+  --accent: #8fa6bf;
+  --accent-soft: #1b2633;
+  --accent-strong: #b9cbe0;
+  --accent-line: #34465a;
+  --chart-3: #6f9ccc;
+  --chart-4: #9bc0e6;
+}
+
+html:not(.home-nobiz):not(.home-kitty) body {
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+html:not(.home-nobiz):not(.home-kitty) .home-mascot {
+  display: inline-block;
+  transform: scale(0.5);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+html:not(.home-nobiz):not(.home-kitty) .home-biz-hide {
+  display: none;
+}
+
+html:not(.home-nobiz):not(.home-kitty) .home-monkey-art {
+  max-width: 200px;
+  margin-inline: auto;
+}

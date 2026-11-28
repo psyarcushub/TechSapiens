@@ -323,7 +323,7 @@ function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candid
         <LeverStage phase={phase} />
       ) : (
         <div className="relative h-16 overflow-hidden rounded-xl bg-ink-2">
-          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
+          <span className="home-mascot absolute left-2 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
             🐒
           </span>
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>

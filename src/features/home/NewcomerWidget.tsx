@@ -15,7 +15,7 @@ const STEPS = [
 function MonkeyArt() {
   return (
     <svg viewBox="0 0 320 120" className="h-auto w-full" role="img" aria-label="Обезьянка кидает какашку в яблоко, барабаны крутятся">
-      <text x="34" y="62" fontSize="46" textAnchor="middle" dominantBaseline="central">
+      <text x="34" y="62" fontSize="46" textAnchor="middle" dominantBaseline="central" className="home-mascot">
         🐒
       </text>
       <path d="M58 46 Q120 -4 170 40" fill="none" className="stroke-primary" strokeWidth="3" strokeDasharray="5 6" strokeLinecap="round" />
@@ -62,7 +62,9 @@ export function NewcomerWidget() {
         <p className="text-base">Тут не пишут о себе и не спамят. Всё за три шага и одну обезьянку.</p>
       </div>
       <div className="rounded-xl bg-muted p-3">
-        <MonkeyArt />
+        <div className="home-monkey-art">
+          <MonkeyArt />
+        </div>
       </div>
       <ol className="grid grid-cols-3 gap-2">
         {STEPS.map((s, i) => (

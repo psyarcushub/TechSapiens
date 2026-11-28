@@ -3,8 +3,9 @@
 const SVG = 'h-full w-full'
 
 function Emoji({ x, y, size, children }: { x: number; y: number; size: number; children: string }) {
+  const mascot = children === '🐒' || children === '🦆'
   return (
-    <text x={x} y={y} fontSize={size} textAnchor="middle" dominantBaseline="central">
+    <text x={x} y={y} fontSize={size} textAnchor="middle" dominantBaseline="central" className={mascot ? 'home-mascot' : undefined}>
       {children}
     </text>
   )
