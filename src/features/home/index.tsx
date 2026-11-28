@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router'
 import { Toaster } from 'sonner'
-import { BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BatteryWarningIcon, DicesIcon, GaugeIcon, TreesIcon } from 'lucide-react'
+import { BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BatteryWarningIcon, BirdIcon, DicesIcon, GaugeIcon, TreesIcon } from 'lucide-react'
 import type { FeatureManifest } from '../../app/types'
 import { pathFor, useFeatures } from '../../app/features-context'
 import { WidgetGrid } from '../../app/FeatureView'
@@ -86,6 +86,43 @@ function BatteryCta() {
   )
 }
 
+/** Связующий подзаголовок между смысловыми блоками главной. */
+function StepTitle({ n, label, title, text }: { n: number; label: string; title?: string; text?: string }) {
+  return (
+    <div className="-mb-3 flex flex-col gap-1 pt-2">
+      <p className="label-caps flex items-center gap-2 text-xs text-primary">
+        <span className="flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden>
+          {n}
+        </span>
+        {label}
+      </p>
+      {title && <h2 className="text-2xl leading-tight lg:text-4xl">{title}</h2>}
+      {text && <p className="text-[17px] leading-relaxed text-muted-foreground">{text}</p>}
+    </div>
+  )
+}
+
+const HOW = [
+  { Icon: DicesIcon, title: 'Слот', text: 'Раз в день обезьянка кидает какашку в яблоко, и выпадает один человек' },
+  { Icon: BatteryMediumIcon, title: 'Батарейка', text: 'Три знакомства в неделю, дальше тебя не заспамить' },
+  { Icon: BirdIcon, title: 'Уточка', text: 'Крякает только о важном вместо сотни уведомлений' },
+  { Icon: TreesIcon, title: 'Трава', text: 'День закрывается фотографией с улицы' },
+]
+
+function HowItWorks() {
+  return (
+    <ol className="grid grid-cols-2 gap-2" aria-label="Как это работает">
+      {HOW.map((h) => (
+        <li key={h.title} className="flex flex-col gap-1.5 rounded-xl bg-muted p-3">
+          <h.Icon className="size-5 text-primary" aria-hidden />
+          <span className="font-semibold">{h.title}</span>
+          <span className="text-sm leading-snug">{h.text}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 function HomePage() {
   const { widgets, pages } = useFeatures()
   const sections = pages.filter((p) => p.id !== 'home')
@@ -95,13 +132,32 @@ function HomePage() {
   return (
     <div className="flex flex-col gap-7">
       <Toaster id="home" position="top-center" />
+      {/* 1. Идея одной фразой */}
+      <StepTitle n={1} label="Идея одной фразой" />
       <HomeHero />
 
+      {/* 2. Чем отличается: о тебе пишут другие, ты пишешь только «нужно» и «могу» */}
+      <StepTitle
+        n={2}
+        label="Чем ЛинкедАут отличается"
+        title="О тебе пишут другие. Сам ты пишешь только «нужно» и «могу»"
+        text={product.screens.length > 0 && product.problem ? product.problem : undefined}
+      />
+      <NeedCanStarter />
+
+      {/* 3. Как это работает: слот, батарейка, уточка, трава */}
+      <StepTitle n={3} label="Как это работает" title="Один человек в день, и никакого спама" />
+      <HowItWorks />
+      <NewcomerWidget />
+      <BatteryCta />
+
+      {/* 4. Витрина людей */}
+      <StepTitle n={4} label="Кто уже здесь" />
       <PeopleShowcase />
 
+      {/* 5. Главный призыв */}
+      <StepTitle n={5} label="Твой ход" title="Осталось нажать две кнопки" />
       <TodayStep />
-
-      <NeedCanStarter />
 
       <KittyMode />
 
@@ -112,15 +168,7 @@ function HomePage() {
             <div className="flex flex-col gap-7 pt-2">
       <ProductHero />
 
-      <NewcomerWidget />
-
-      <BatteryCta />
-
       <UnexpectedWeek />
-
-      {product.screens.length > 0 && product.problem && (
-        <p className="text-[17px] leading-relaxed text-fg">{product.problem}</p>
-      )}
 
       {widgets.length > 0 && <WidgetGrid widgets={widgets} />}
 

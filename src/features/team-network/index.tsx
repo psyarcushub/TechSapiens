@@ -218,8 +218,12 @@ function TeamNetwork() {
   return (
     <div className="flex flex-col gap-6">
       <section className="poster flex flex-col gap-3 rounded-xl p-5">
-        <p className="label-caps text-xs">Для команд</p>
+        <p className="label-caps text-xs">Для команд · зачем это</p>
         <h2 className="text-2xl leading-tight lg:text-4xl">Сотрудники, которые знакомы не только по аватаркам в чате</h2>
+        <p className="text-sm opacity-80">
+          Сложно просить помощи у человека, которого знаешь только по аватарке. Барабаны сводят двух коллег на 10 минут
+          кофе, и отделы перестают быть чужими.
+        </p>
         {currentPlan ? (
           <Badge className="h-9 self-start px-3 text-sm">
             <CheckIcon /> Подключён {currentPlan.name}
@@ -325,9 +329,15 @@ function TeamNetwork() {
         </div>
       </section>
 
+      <Alert>
+        <UsersIcon />
+        <AlertTitle>Батарейка работает и тут</AlertTitle>
+        <AlertDescription>Даже по корпоративному тарифу сотрудника нельзя заспамить встречами. Социальная батарейка святое.</AlertDescription>
+      </Alert>
+
       <section className="flex flex-col gap-3">
         <div>
-          <p className="label-caps text-xs text-muted-foreground">Барабаны для команды</p>
+          <p className="label-caps text-xs text-primary">Шаг 1 · барабаны для команды</p>
           <h2 className="text-2xl lg:text-4xl">Кофе-пары</h2>
           <p className="text-sm text-muted-foreground">Жмите, и барабаны сведут двух коллег на 10 минут кофе с темой для разговора.</p>
         </div>
@@ -375,7 +385,10 @@ function TeamNetwork() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-2xl lg:text-4xl">Позвать команду</h2>
+        <div>
+          <p className="label-caps text-xs text-primary">Шаг 2 · приглашения</p>
+          <h2 className="text-2xl lg:text-4xl">Позвать команду</h2>
+        </div>
         <Card size="sm">
           <CardContent className="flex flex-col gap-3">
             <div className="truncate rounded-lg bg-muted px-3 py-2.5 font-mono text-sm">{TEAM_INVITE}</div>
@@ -397,22 +410,55 @@ function TeamNetwork() {
                 </Button>
               </div>
             </div>
-            {invited.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {invited.map((x, i) => (
-                  <Badge key={`${x}-${i}`} variant="outline" className="max-w-full">
-                    {x} · письмо понарошку
-                  </Badge>
-                ))}
-              </div>
-            )}
             <p className="text-xs text-muted-foreground">Ссылка-заглушка, рассылки нет: приглашения хранятся только в этом браузере.</p>
           </CardContent>
         </Card>
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-2xl lg:text-4xl">Тарифы</h2>
+        <div>
+          <p className="label-caps text-xs text-primary">Шаг 3 · управление</p>
+          <h2 className="text-2xl lg:text-4xl">Управление коллегами</h2>
+        </div>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UsersIcon className="size-5 text-primary" />
+              Приглашённые коллеги
+            </CardTitle>
+            <CardDescription>
+              {invited.length > 0
+                ? `Позвано: ${invited.length}. Убрать можно в один тап.`
+                : 'Пока никого. Позовите коллег выше, и они появятся здесь.'}
+            </CardDescription>
+          </CardHeader>
+          {invited.length > 0 && (
+            <CardContent>
+              <ul className="flex flex-col divide-y divide-border">
+                {invited.map((x, i) => (
+                  <li key={`${x}-${i}`} className="flex min-h-12 items-center gap-2 py-1">
+                    <Badge variant="outline" className="max-w-full min-w-0 flex-1 justify-start truncate">
+                      {x} · письмо понарошку
+                    </Badge>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-11 shrink-0"
+                      aria-label={`Убрать ${x}`}
+                      onClick={() => {
+                        setInvited((prev) => (Array.isArray(prev) ? prev.filter((_, j) => j !== i) : []))
+                        toast(`«${x}» убран(а) из команды`)
+                      }}
+                    >
+                      <Trash2Icon />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          )}
+        </Card>
+        <h3 className="pt-2 text-xl">Тарифы</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           {PLANS.map((p) => {
             const active = plan === p.id
@@ -455,12 +501,6 @@ function TeamNetwork() {
         </div>
         <p className="text-xs text-muted-foreground">Демо-оплата: деньги не списываются, карта не нужна.</p>
       </section>
-
-      <Alert>
-        <UsersIcon />
-        <AlertTitle>Батарейка работает и тут</AlertTitle>
-        <AlertDescription>Даже по корпоративному тарифу сотрудника нельзя заспамить встречами. Социальная батарейка святое.</AlertDescription>
-      </Alert>
 
       <Dialog open={!!paying} onOpenChange={(o) => !o && setPayingId(null)}>
         <DialogContent>

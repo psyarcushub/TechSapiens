@@ -41,6 +41,12 @@ interface NeedCan {
 
 const EMPTY_VOICE: VoiceProfile = { text: '', goal: '', vibe: '', skills: [] }
 const EMPTY_NC: NeedCan = { need: '', can: '' }
+
+const WEIGHT_PARTS = [
+  { max: 40, title: 'Общие отзывы', text: 'Люди, с которыми вы оба реально работали, написали о каждом из вас.' },
+  { max: 35, title: 'Нужно и могу', text: 'Он умеет то, что тебе нужно, а ты то, что нужно ему.' },
+  { max: 25, title: 'Вайб', text: 'Тот же вайб или дополняющий: из рассказа голосом или фильтра.' },
+]
 const ALL = 'all'
 const TOASTER = 'network'
 
@@ -139,7 +145,7 @@ function NetworkPage() {
     <div className="flex flex-col gap-6">
       <Toaster id={TOASTER} position="top-center" />
       <section className="flex flex-col gap-2" aria-label="Цель">
-        <p className="label-caps text-xs text-muted-foreground">Кого ищем</p>
+        <p className="label-caps text-xs text-primary">Шаг 1 · кого ищем</p>
         <ToggleGroup
           type="single"
           variant="outline"
@@ -226,16 +232,9 @@ function NetworkPage() {
         </Card>
       )}
 
-      <NodeMap
-        people={filtered.slice(0, 8)}
-        links={links}
-        selected={openPerson?.id ?? ''}
-        onPick={(id) => setOpen(id)}
-      />
-
       {top.length > 0 && (
         <section className="poster flex flex-col gap-4 rounded-sheet p-5" aria-label="Рекомендуем">
-          <p className="label-caps text-xs">Рекомендуем</p>
+          <p className="label-caps text-xs">Шаг 2 · рекомендуем</p>
           <h2 className="text-2xl leading-tight">Топ-3 под твою цель</h2>
           {top.map(({ person, w }, i) => (
             <button
@@ -264,6 +263,13 @@ function NetworkPage() {
           ))}
         </section>
       )}
+
+      <NodeMap
+        people={filtered.slice(0, 8)}
+        links={links}
+        selected={openPerson?.id ?? ''}
+        onPick={(id) => setOpen(id)}
+      />
 
       <section className="flex flex-col gap-3" aria-label="Люди">
         <div className="flex items-baseline justify-between gap-2">
@@ -328,6 +334,23 @@ function NetworkPage() {
             </Card>
           )
         })}
+      </section>
+
+      <section className="flex flex-col gap-3" aria-label="Как считается вес">
+        <div>
+          <p className="label-caps text-xs text-primary">Шаг 4 · откуда цифры</p>
+          <h2 className="text-2xl leading-tight">Как считается вес связи</h2>
+        </div>
+        <ul className="flex flex-col gap-2">
+          {WEIGHT_PARTS.map((w) => (
+            <li key={w.title} className="flex items-start gap-3 rounded-xl bg-muted p-3">
+              <span className="min-w-14 shrink-0 text-xl font-semibold tabular-nums text-primary">до {w.max}</span>
+              <span className="text-sm">
+                <span className="font-semibold">{w.title}.</span> {w.text}
+              </span>
+            </li>
+          ))}
+        </ul>
         <p className="text-xs text-muted-foreground">
           Люди вымышленные, связи хранятся только в этом браузере. Вес: общие отзывы до 40, совпадение «нужно / могу» до
           35, вайб до 25.
@@ -413,7 +436,7 @@ function NodeMap({
   })
   return (
     <section className="flex flex-col gap-2" aria-label="Карта связей">
-      <p className="label-caps text-xs text-muted-foreground">Карта связей · нажми на узел</p>
+      <p className="label-caps text-xs text-primary">Шаг 3 · карта связей с весами · нажми на узел</p>
       <div className="rounded-xl bg-muted p-2">
         {nodes.length === 0 ? (
           <p className="p-4 text-center text-sm text-muted-foreground">Под эти фильтры узлов нет. Ослабь фильтры.</p>

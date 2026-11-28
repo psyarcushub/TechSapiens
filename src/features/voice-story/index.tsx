@@ -24,6 +24,12 @@ export const feature: FeatureManifest = {
   authors: ['Syuzana'],
 }
 
+const WHY_VOICE = [
+  'Голосом не получится написать «стратег-визионер» с серьёзным лицом.',
+  'Слышно, как ты говоришь о деле: спокойно, с огнём или с шутками. Это и есть вайб.',
+  '30 секунд быстрее любой анкеты, а подбор людей становится точнее.',
+]
+
 // Слова «ИИ-сегментатора»: заготовленные правила по ключевым словам.
 // Вайбы и умения те же, что в «Сети с весами» (данные скопированы, чтобы не зависеть от её папки).
 
@@ -474,8 +480,23 @@ function VoiceStoryPage() {
   return (
     <div className="flex flex-col gap-6">
       <Toaster id={TOASTER} position="top-center" />
+      {/* 1. Зачем рассказывать голосом */}
+      <section className="poster flex flex-col gap-3 rounded-sheet p-5" aria-label="Зачем голосом">
+        <p className="label-caps text-xs">Шаг 1 · зачем голосом</p>
+        <h2 className="text-2xl leading-tight">Анкету пишут для робота, рассказ — для людей</h2>
+        <ul className="flex flex-col gap-2 text-sm">
+          {WHY_VOICE.map((w) => (
+            <li key={w} className="flex gap-2">
+              <CheckIcon className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+              <span>{w}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* 2. Запись на 30 секунд */}
       <section className="flex flex-col items-center gap-4 rounded-sheet bg-card p-6 text-center ring-1 ring-border">
-        <p className="label-caps text-xs text-muted-foreground">Никаких длинных анкет: 30 секунд рассказа</p>
+        <p className="label-caps text-xs text-primary">Шаг 2 · 30 секунд вместо длинной анкеты</p>
         <p className="text-base">Расскажи, чем занимаешься, кого ищешь и что любишь. Как другу в лифте.</p>
         <button
           type="button"
@@ -555,9 +576,11 @@ function VoiceStoryPage() {
         </div>
       </div>
 
+      {/* 3. Результат */}
       {draft && (
         <Card className="anim-fade">
           <CardHeader>
+            <p className="label-caps text-xs text-primary">Шаг 3 · результат</p>
             <p className="label-caps flex items-center gap-1.5 text-xs text-primary">
               <BotIcon className="size-4" aria-hidden />
               ИИ-сегментатор
@@ -619,6 +642,22 @@ function VoiceStoryPage() {
                 <p className="text-xs text-muted-foreground">Умений не услышал. Отметь сам, это один тап.</p>
               )}
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 4. Что с ним дальше */}
+      <section className="flex flex-col gap-3" aria-label="Что дальше">
+        <div>
+          <p className="label-caps text-xs text-primary">Шаг 4 · что дальше</p>
+          <h2 className="text-2xl leading-tight">Рассказ превращается в подбор людей</h2>
+          <p className="text-sm text-muted-foreground">
+            Цель, вайб и умения уходят в веса «Сети»: там видно, почему тебе советуют именно этих людей. Сам рассказ
+            никто, кроме тебя, не видит.
+          </p>
+        </div>
+        {draft ? (
+          <>
             <Button size="lg" onClick={save} variant={savedOk ? 'secondary' : 'default'}>
               <CheckIcon data-icon="inline-start" />
               {savedOk ? 'Сохранено, сеть учтёт' : 'Сохранить для подбора'}
@@ -631,9 +670,13 @@ function VoiceStoryPage() {
                 </Link>
               </Button>
             )}
-          </CardContent>
-        </Card>
-      )}
+          </>
+        ) : (
+          !(typeof saved?.vibe === 'string' && saved.vibe !== '') && (
+            <p className="rounded-xl bg-muted p-3 text-sm">Сначала запиши рассказ и нажми «Разобрать рассказ» — результат появится выше.</p>
+          )
+        )}
+      </section>
 
       {!draft && typeof saved?.vibe === 'string' && saved.vibe !== '' && (
         <Card size="sm">

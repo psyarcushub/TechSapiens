@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import {
   HandshakeIcon,
@@ -113,7 +113,34 @@ function QrGrid({ seed }: { seed: string }) {
 
 /* ---------- Главный блок: шапка, о себе, навыки, QR, отзывы ---------- */
 
-export function VouchProfile() {
+/** Подпись шага: страница читается сверху вниз как история профиля. */
+export function StepLabel({ n, label, title }: { n: number; label: string; title?: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="label-caps flex items-center gap-2 text-xs text-primary">
+        <span className="flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden>
+          {n}
+        </span>
+        {label}
+      </p>
+      {title && <h2 className="text-2xl leading-tight lg:text-4xl">{title}</h2>}
+    </div>
+  )
+}
+
+/**
+ * Профиль по поручительствам. Порядок: «нужно / могу» (needCan) → отзывы коллег (+ reviewsExtra)
+ * → итоговый образ (+ imageExtra). Кнопку «попросить отзыв» страница ставит после.
+ */
+export function VouchProfile({
+  needCan,
+  reviewsExtra,
+  imageExtra,
+}: {
+  needCan?: ReactNode
+  reviewsExtra?: ReactNode
+  imageExtra?: ReactNode
+} = {}) {
   const [rawReviews, setReviews] = useLocalState<Review[]>('profile-by-others:reviews', DEMO_REVIEWS)
   const [rawGiven, setGiven] = useLocalState<Review[]>('profile-by-others:given', [])
   const reviews = cleanReviews(rawReviews)
@@ -171,136 +198,12 @@ export function VouchProfile() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Шапка */}
-      <section className="poster flex flex-col gap-3 rounded-sheet p-6">
-        <p className="label-caps text-xs">Вместо должности</p>
-        {reviews.length > 0 ? (
-          <>
-            <h2 className="text-3xl leading-tight">
-              С ним стали бы работать снова: {yes} из {reviews.length}
-            </h2>
-            <p className="text-sm opacity-80">
-              {countLabel(reviews.length, ['отзыв', 'отзыва', 'отзывов'])}, и каждый после общего дела и скана QR
-            </p>
-          </>
-        ) : (
-          <>
-            <h2 className="text-3xl leading-tight">Пока никто не поручился. Найди, с кем поработать</h2>
-            <p className="text-sm opacity-80">Профиль пустой, и это честно. Первый отзыв — после первого общего дела.</p>
-          </>
-        )}
-        <Button size="lg" className="w-full" onClick={openQr}>
-          <QrCodeIcon data-icon="inline-start" />
-          Мы работали вместе
-        </Button>
-      </section>
+      {/* 1. Что мне нужно / что я могу */}
+      {needCan}
 
-      {/* Форма отзыва: заблокирована без скана */}
-      <Card className={cn(!partner && 'opacity-90')}>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-xl">
-            {partner ? <HandshakeIcon className="size-5 text-primary" /> : <LockIcon className="size-5 text-muted-foreground" />}
-            {partner ? `Отзыв о человеке: ${partner}` : 'Отзыв закрыт'}
-          </CardTitle>
-          <CardDescription>
-            {partner
-              ? `QR отсканирован. ${partner} сейчас отвечает на тот же вопрос о тебе.`
-              : 'Без скана QR отзыв оставить нельзя. Нажми «Мы работали вместе» и дай соседу отсканировать.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pbo-help">В чём он тебе помог?</Label>
-            <Textarea
-              id="pbo-help"
-              value={text}
-              disabled={!partner}
-              maxLength={MAX_LEN}
-              rows={3}
-              placeholder={partner ? 'Например: провёл переговоры с поставщиком' : 'Сначала скан'}
-              onChange={(e) => setText(e.target.value.slice(0, MAX_LEN))}
-            />
-            <p className={cn('self-end text-xs tabular-nums', text.length >= MAX_LEN ? 'text-primary' : 'text-muted-foreground')}>
-              {text.length}/{MAX_LEN}
-            </p>
-          </div>
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <Label htmlFor="pbo-again" className="text-base">
-              Стал бы работать снова
-            </Label>
-            <Switch id="pbo-again" checked={again} disabled={!partner} onCheckedChange={(v) => setAgain(v === true)} />
-          </div>
-          <Button size="lg" disabled={!partner || text.trim() === ''} onClick={submit}>
-            <SendIcon data-icon="inline-start" />
-            Отправить отзыв
-          </Button>
-          {sent && (
-            <p className="anim-pop rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">
-              Готово: у обоих появился честный отзыв. Твой ушёл к человеку по имени {sent}, а его ответ о тебе уже в профиле
-              ниже. Обмен понарошку, в этом браузере.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* О себе и навыки: только чтение */}
+      {/* 2. Отзывы коллег */}
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-2xl leading-tight">О себе</h2>
-          <Badge variant="outline">
-            <LockIcon data-icon="inline-start" />
-            пишут другие
-          </Badge>
-        </div>
-        <Textarea
-          readOnly
-          aria-readonly
-          aria-label="О себе, только для чтения"
-          rows={3}
-          className="cursor-default bg-muted"
-          value={
-            reviews.length > 0
-              ? reviews
-                  .slice(0, 3)
-                  .map((r) => `«${r.text}» — ${r.author}`)
-                  .join('\n')
-              : 'Тут будет то, что скажут люди после общего дела. Сам ты сюда не пишешь.'
-          }
-        />
-        <p className="text-xs text-muted-foreground">Поле нельзя редактировать: самохвальство у нас не принимается.</p>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-2xl leading-tight">Навыки</h2>
-          <Badge variant="outline">
-            <LockIcon data-icon="inline-start" />
-            из отзывов
-          </Badge>
-        </div>
-        {skills.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Навыков пока нет: их собирают из ответов коллег по ключевым словам.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {skills.map((s) => (
-              <li key={s.skill} className="flex items-center gap-3 rounded-xl bg-card p-3 ring-1 ring-border">
-                <ShieldCheckIcon className="size-5 shrink-0 text-primary" aria-hidden />
-                <div className="min-w-0">
-                  <p className="font-semibold">{s.skill}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {s.skill} — {plural(s.count, ['подтвердил', 'подтвердили', 'подтвердили'])}{' '}
-                    {countLabel(s.count, PEOPLE_FORMS)}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/* Отзывы */}
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl leading-tight">Что говорят после общего дела</h2>
+        <StepLabel n={2} label="Отзывы коллег" title="Что говорят после общего дела" />
         {reviews.length === 0 && (
           <Card size="sm" className="text-center">
             <CardContent className="flex flex-col items-center gap-3">
@@ -382,6 +285,145 @@ export function VouchProfile() {
           )}
         </div>
       </section>
+
+      {/* Форма отзыва: заблокирована без скана */}
+      <Card className={cn(!partner && 'opacity-90')}>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-xl">
+            {partner ? <HandshakeIcon className="size-5 text-primary" /> : <LockIcon className="size-5 text-muted-foreground" />}
+            {partner ? `Отзыв о человеке: ${partner}` : 'Отзыв закрыт'}
+          </CardTitle>
+          <CardDescription>
+            {partner
+              ? `QR отсканирован. ${partner} сейчас отвечает на тот же вопрос о тебе.`
+              : 'Без скана QR отзыв оставить нельзя. Нажми «Мы работали вместе» и дай соседу отсканировать.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {!partner && (
+            <Button variant="outline" className="min-h-11 self-start" onClick={openQr}>
+              <QrCodeIcon data-icon="inline-start" />
+              Мы работали вместе
+            </Button>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pbo-help">В чём он тебе помог?</Label>
+            <Textarea
+              id="pbo-help"
+              value={text}
+              disabled={!partner}
+              maxLength={MAX_LEN}
+              rows={3}
+              placeholder={partner ? 'Например: провёл переговоры с поставщиком' : 'Сначала скан'}
+              onChange={(e) => setText(e.target.value.slice(0, MAX_LEN))}
+            />
+            <p className={cn('self-end text-xs tabular-nums', text.length >= MAX_LEN ? 'text-primary' : 'text-muted-foreground')}>
+              {text.length}/{MAX_LEN}
+            </p>
+          </div>
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <Label htmlFor="pbo-again" className="text-base">
+              Стал бы работать снова
+            </Label>
+            <Switch id="pbo-again" checked={again} disabled={!partner} onCheckedChange={(v) => setAgain(v === true)} />
+          </div>
+          <Button size="lg" disabled={!partner || text.trim() === ''} onClick={submit}>
+            <SendIcon data-icon="inline-start" />
+            Отправить отзыв
+          </Button>
+          {sent && (
+            <p className="anim-pop rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">
+              Готово: у обоих появился честный отзыв. Твой ушёл к человеку по имени {sent}, а его ответ о тебе уже в профиле
+              выше. Обмен понарошку, в этом браузере.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {reviewsExtra}
+
+      {/* 3. Итоговый образ */}
+      <StepLabel n={3} label="Итоговый образ" title="Каким тебя видят другие" />
+      {/* Шапка */}
+      <section className="poster flex flex-col gap-3 rounded-sheet p-6">
+        <p className="label-caps text-xs">Вместо должности</p>
+        {reviews.length > 0 ? (
+          <>
+            <h2 className="text-3xl leading-tight">
+              С ним стали бы работать снова: {yes} из {reviews.length}
+            </h2>
+            <p className="text-sm opacity-80">
+              {countLabel(reviews.length, ['отзыв', 'отзыва', 'отзывов'])}, и каждый после общего дела и скана QR
+            </p>
+          </>
+        ) : (
+          <>
+            <h2 className="text-3xl leading-tight">Пока никто не поручился. Найди, с кем поработать</h2>
+            <p className="text-sm opacity-80">Профиль пустой, и это честно. Первый отзыв — после первого общего дела.</p>
+          </>
+        )}
+        <Button size="lg" className="w-full" onClick={openQr}>
+          <QrCodeIcon data-icon="inline-start" />
+          Мы работали вместе
+        </Button>
+      </section>
+
+      {/* О себе и навыки: только чтение */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-2xl leading-tight">О себе</h2>
+          <Badge variant="outline">
+            <LockIcon data-icon="inline-start" />
+            пишут другие
+          </Badge>
+        </div>
+        <Textarea
+          readOnly
+          aria-readonly
+          aria-label="О себе, только для чтения"
+          rows={3}
+          className="cursor-default bg-muted"
+          value={
+            reviews.length > 0
+              ? reviews
+                  .slice(0, 3)
+                  .map((r) => `«${r.text}» — ${r.author}`)
+                  .join('\n')
+              : 'Тут будет то, что скажут люди после общего дела. Сам ты сюда не пишешь.'
+          }
+        />
+        <p className="text-xs text-muted-foreground">Поле нельзя редактировать: самохвальство у нас не принимается.</p>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-2xl leading-tight">Навыки</h2>
+          <Badge variant="outline">
+            <LockIcon data-icon="inline-start" />
+            из отзывов
+          </Badge>
+        </div>
+        {skills.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Навыков пока нет: их собирают из ответов коллег по ключевым словам.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {skills.map((s) => (
+              <li key={s.skill} className="flex items-center gap-3 rounded-xl bg-card p-3 ring-1 ring-border">
+                <ShieldCheckIcon className="size-5 shrink-0 text-primary" aria-hidden />
+                <div className="min-w-0">
+                  <p className="font-semibold">{s.skill}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {s.skill} — {plural(s.count, ['подтвердил', 'подтвердили', 'подтвердили'])}{' '}
+                    {countLabel(s.count, PEOPLE_FORMS)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {imageExtra}
 
       <Dialog open={qrOpen} onOpenChange={setQrOpen}>
         <DialogContent>

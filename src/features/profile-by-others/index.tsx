@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { VouchProfile } from './VouchProfile'
+import { StepLabel, VouchProfile } from './VouchProfile'
 import { SelfAboutBlock } from './SelfAbout'
 import { AskReview, PBO_TOASTER } from './AskReview'
 
@@ -48,21 +48,46 @@ const DEFAULT_PERMS: Record<SourceId, boolean> = { projects: true, code: false, 
 
 function ProfileByOthers() {
   const screen = product.screens.find((s) => s.id === 'profile-by-others')
+  const blocks = screen?.blocks ?? []
+  const needCanBlocks = blocks.filter((b) => b.kind === 'form')
+  const reviewBlocks = blocks.filter((b) => b.kind === 'cards')
+  const imageBlocks = blocks.filter((b) => b.kind !== 'form' && b.kind !== 'cards')
+  const screenId = screen?.id ?? 'profile-by-others'
+
+  return (
+    <div className="flex flex-col gap-8">
+      <Toaster id={PBO_TOASTER} position="top-center" />
+      <VouchProfile
+        needCan={
+          <section className="flex flex-col gap-3">
+            <StepLabel n={1} label="Что мне нужно / что я могу" title="Единственное, что ты пишешь сам" />
+            {needCanBlocks.length > 0 && <ScreenBlocks blocks={needCanBlocks} screenId={screenId} />}
+          </section>
+        }
+        reviewsExtra={reviewBlocks.length > 0 ? <ScreenBlocks blocks={reviewBlocks} screenId={screenId} /> : null}
+        imageExtra={
+          <>
+            {imageBlocks.length > 0 && <ScreenBlocks blocks={imageBlocks} screenId={screenId} />}
+            <SelfAboutBlock />
+            <AgentFacts />
+          </>
+        }
+      />
+
+      <section className="flex flex-col gap-3">
+        <StepLabel n={4} label="Мало отзывов?" title="Попроси того, с кем делал дело" />
+        <AskReview />
+      </section>
+    </div>
+  )
+}
+
+function AgentFacts() {
   const [perms, setPerms] = useLocalState<Record<SourceId, boolean>>('profile-by-others:perms', DEFAULT_PERMS)
   const facts = FACTS.filter((f) => perms?.[f.source])
   const labelOf = (id: SourceId) => SOURCES.find((s) => s.id === id)?.label ?? id
 
   return (
-    <div className="flex flex-col gap-8">
-      <Toaster id={PBO_TOASTER} position="top-center" />
-      <VouchProfile />
-
-      <AskReview />
-
-      {screen && <ScreenBlocks blocks={screen.blocks} screenId={screen.id} />}
-
-      <SelfAboutBlock />
-
       <section className="flex flex-col gap-3">
         <p className="label-caps text-xs text-muted-foreground">Цифровой след</p>
         <h2 className="text-2xl leading-tight">Агент-привратник</h2>
@@ -123,6 +148,5 @@ function ProfileByOthers() {
           </CardContent>
         </Card>
       </section>
-    </div>
   )
 }

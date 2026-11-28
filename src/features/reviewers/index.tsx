@@ -228,102 +228,10 @@ function Reviewers() {
         </div>
       </section>
 
-      {duckTarget && (
-        <Alert>
-          <span className="home-mascot text-xl leading-none" aria-hidden>
-            🦆
-          </span>
-          <AlertTitle>Кря! Напоминание от уточки</AlertTitle>
-          <AlertDescription>
-            <span>
-              {duckTarget.name.split(' ')[0]} ждёт твой отзыв уже {countLabel(duckTarget.days, DAYS)}.
-            </span>
-            <Button size="sm" className="mt-2" onClick={() => open(duckTarget.id)}>
-              Написать сейчас
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {lastWorked && (
-        <Alert className="anim-pop border-primary">
-          <BellRingIcon className="text-primary" />
-          <AlertTitle>Твой отзыв сработал!</AlertTitle>
-          <AlertDescription>
-            {lastWorked.split(' ')[0]} получил знакомство в слотах — отчасти благодаря тебе. +{KARMA_PER_REVIEW} кармы
-            уже на бирже. (Уведомление понарошку.)
-          </AlertDescription>
-        </Alert>
-      )}
-
+      {/* 1. Те, кто тебя продаёт */}
       <section className="flex flex-col gap-3">
-        <p className="label-caps text-sm text-muted-foreground">Зачем писать о других</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {MOTIVATION.map((m) => (
-            <Card key={m.title} size="sm">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-                    <m.Icon className="size-5" />
-                  </span>
-                  {m.title}
-                </CardTitle>
-                <CardDescription>{m.text}</CardDescription>
-              </CardHeader>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <p className="label-caps text-sm text-muted-foreground">Твои бейджи</p>
-        <div className="flex flex-wrap gap-2">
-          {badges.map((b) => (
-            <Badge key={b.id} variant={b.got ? 'default' : 'outline'} className="h-9 px-3 text-sm">
-              <b.Icon /> {b.label}
-              {!b.got && ` · ${Math.min(count, b.need)}/${b.need}`}
-            </Badge>
-          ))}
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <p className="label-caps text-sm text-muted-foreground">Ждут твоего отзыва</p>
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <UserPlusIcon className="size-5 text-primary" />
-              Добавить коллегу
-            </CardTitle>
-            <CardDescription>С кем было общее дело, но его нет в списке. Хранится в этом браузере.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="reviewers-new-name">Имя</Label>
-              <Input
-                id="reviewers-new-name"
-                value={newName}
-                maxLength={40}
-                placeholder="Например: Дато Кобахидзе"
-                onChange={(e) => setNewName(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="reviewers-new-project">Что делали вместе</Label>
-              <Input
-                id="reviewers-new-project"
-                value={newProject}
-                maxLength={80}
-                placeholder="Например: чинили оплату в ночь перед демо"
-                onChange={(e) => setNewProject(e.target.value)}
-              />
-            </div>
-            <Button className="min-h-11 self-start" onClick={addColleague}>
-              <UserPlusIcon data-icon="inline-start" />
-              Добавить
-            </Button>
-          </CardContent>
-        </Card>
+        <StepHead n={1} label="Те, кто тебя продаёт" title="Коллеги, которые за тебя ручаются" />
+        <p className="text-sm text-muted-foreground">Они пишут о тебе. Ответь тем же: честный отзыв о каждом.</p>
         {all.map((w) => {
           const done = saved[w.id]
           const isCustom = custom.some((c) => c.id === w.id)
@@ -385,6 +293,68 @@ function Reviewers() {
         )}
       </section>
 
+      {/* 2. Просьбы об отзыве */}
+      <StepHead n={2} label="Просьбы об отзыве" title="Кто ждёт твоих слов" />
+
+      {duckTarget && (
+        <Alert>
+          <span className="home-mascot text-xl leading-none" aria-hidden>
+            🦆
+          </span>
+          <AlertTitle>Кря! Напоминание от уточки</AlertTitle>
+          <AlertDescription>
+            <span>
+              {duckTarget.name.split(' ')[0]} ждёт твой отзыв уже {countLabel(duckTarget.days, DAYS)}.
+            </span>
+            <Button size="sm" className="mt-2" onClick={() => open(duckTarget.id)}>
+              Написать сейчас
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {lastWorked && (
+        <Alert className="anim-pop border-primary">
+          <BellRingIcon className="text-primary" />
+          <AlertTitle>Твой отзыв сработал!</AlertTitle>
+          <AlertDescription>
+            {lastWorked.split(' ')[0]} получил знакомство в слотах — отчасти благодаря тебе. +{KARMA_PER_REVIEW} кармы
+            уже на бирже. (Уведомление понарошку.)
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <section className="flex flex-col gap-3">
+        <p className="label-caps text-sm text-muted-foreground">Зачем писать о других</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {MOTIVATION.map((m) => (
+            <Card key={m.title} size="sm">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                    <m.Icon className="size-5" />
+                  </span>
+                  {m.title}
+                </CardTitle>
+                <CardDescription>{m.text}</CardDescription>
+              </CardHeader>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <p className="label-caps text-sm text-muted-foreground">Твои бейджи</p>
+        <div className="flex flex-wrap gap-2">
+          {badges.map((b) => (
+            <Badge key={b.id} variant={b.got ? 'default' : 'outline'} className="h-9 px-3 text-sm">
+              <b.Icon /> {b.label}
+              {!b.got && ` · ${Math.min(count, b.need)}/${b.need}`}
+            </Badge>
+          ))}
+        </div>
+      </section>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -415,6 +385,70 @@ function Reviewers() {
           <p className="mt-2 text-xs text-muted-foreground">Лента собрана из демо-данных.</p>
         </CardContent>
       </Card>
+
+      {/* 3. Управление коллегами */}
+      <section className="flex flex-col gap-3">
+        <StepHead n={3} label="Управление коллегами" title="Кто в твоём списке" />
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserPlusIcon className="size-5 text-primary" />
+              Добавить коллегу
+            </CardTitle>
+            <CardDescription>С кем было общее дело, но его нет в списке. Хранится в этом браузере.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="reviewers-new-name">Имя</Label>
+              <Input
+                id="reviewers-new-name"
+                value={newName}
+                maxLength={40}
+                placeholder="Например: Дато Кобахидзе"
+                onChange={(e) => setNewName(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="reviewers-new-project">Что делали вместе</Label>
+              <Input
+                id="reviewers-new-project"
+                value={newProject}
+                maxLength={80}
+                placeholder="Например: чинили оплату в ночь перед демо"
+                onChange={(e) => setNewProject(e.target.value)}
+              />
+            </div>
+            <Button className="min-h-11 self-start" onClick={addColleague}>
+              <UserPlusIcon data-icon="inline-start" />
+              Добавить
+            </Button>
+          </CardContent>
+        </Card>
+        {custom.length > 0 && (
+          <ul className="flex flex-col divide-y divide-border rounded-xl border border-border px-3">
+            {custom.map((w) => (
+              <li key={w.id} className="flex min-h-12 items-center gap-2 py-1">
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  <span className="font-semibold">{w.name}</span> · {w.project}
+                </span>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-11 shrink-0"
+                  onClick={() => removeColleague(w)}
+                  aria-label={`Убрать из списка: ${w.name}`}
+                >
+                  <Trash2Icon />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Добавленных тобой коллег можно убрать отсюда или из карточки выше. Демо-коллег убрать нельзя: они слишком хорошо
+          о тебе пишут.
+        </p>
+      </section>
 
       <Dialog open={!!current} onOpenChange={(o) => !o && setOpenId(null)}>
         <DialogContent>
@@ -457,6 +491,21 @@ function Reviewers() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+/** Подпись шага страницы. */
+function StepHead({ n, label, title }: { n: number; label: string; title: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="label-caps flex items-center gap-2 text-xs text-primary">
+        <span className="flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden>
+          {n}
+        </span>
+        {label}
+      </p>
+      <h2 className="text-2xl leading-tight lg:text-4xl">{title}</h2>
     </div>
   )
 }

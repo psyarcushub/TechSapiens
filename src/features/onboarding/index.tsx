@@ -37,26 +37,31 @@ const EMPTY: OnboardingState = { step: 0, needs: [], cans: [], invited: false, d
 const SLIDES = [
   {
     tag: 'Правило №1',
+    part: 'Чем отличается',
     text: 'О себе писать нельзя. Совсем. Только «мне нужно» и «я могу» — без слова «стратег».',
     Art: NoSelfArt,
   },
   {
     tag: 'Правило №2',
+    part: 'Чем отличается',
     text: 'Профиль пишут коллеги, с которыми ты реально работал. Хвалить себя — их работа.',
     Art: ColleaguesArt,
   },
   {
     tag: 'Раз в день',
+    part: 'Как это работает',
     text: 'Обезьянка кидает какашку в яблоко, крутятся барабаны — и выпадает один человек с планом на 10 минут.',
     Art: SlotArt,
   },
   {
     tag: 'Без спама',
+    part: 'Как это работает',
     text: 'Соцбатарейка не даёт тебя заспамить, а уточка крякает только о важном.',
     Art: ShieldArt,
   },
   {
     tag: 'Финал дня',
+    part: 'Как это работает',
     text: 'День закрывается только фотографией с улицы. Трава сама себя не потрогает.',
     Art: StreetArt,
   },
@@ -159,6 +164,10 @@ function Onboarding() {
   return (
     <div className="flex flex-col gap-4">
       <Toaster id="onboarding" position="top-center" />
+      <div className="flex flex-col gap-1">
+        <p className="label-caps text-xs text-muted-foreground">Идея одной фразой</p>
+        <p className="text-lg leading-snug font-semibold">Нетворкинг, где о тебе пишут другие, а знакомства выпадают в слотах.</p>
+      </div>
       <div className="flex items-center gap-3">
         <Progress value={((current + 1) / SLIDES.length) * 100} className="flex-1" />
         <span className="label-caps text-xs text-muted-foreground tabular-nums">
@@ -175,12 +184,18 @@ function Onboarding() {
                   <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-muted">
                     <slide.Art />
                   </div>
-                  <Badge variant="outline" className="self-start">
-                    {i + 1}. {slide.tag}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">
+                      {i + 1}. {slide.tag}
+                    </Badge>
+                    <span className="label-caps text-xs text-muted-foreground">{slide.part}</span>
+                  </div>
                   <p className="text-xl leading-snug font-semibold">{slide.text}</p>
                   {i === SLIDES.length - 1 && (
-                    <MiniForm needs={s.needs} cans={s.cans} onToggle={toggle} />
+                    <>
+                      <p className="label-caps text-xs text-primary">Последний шаг: позови коллег</p>
+                      <MiniForm needs={s.needs} cans={s.cans} onToggle={toggle} />
+                    </>
                   )}
                 </CardContent>
               </Card>

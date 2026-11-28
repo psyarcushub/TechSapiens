@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Toaster, toast } from 'sonner'
 import {
+  BatteryFullIcon,
+  BatteryLowIcon,
+  BatteryMediumIcon,
   BatteryWarningIcon,
   BotIcon,
   CheckIcon,
@@ -159,15 +162,26 @@ function SlotMatch() {
   const blocks = screen?.blocks ?? []
   const intro = blocks.find((b) => b.kind === 'intro')
   const chipBlocks = blocks.filter((b) => b.kind === 'chips')
-  const restBlocks = blocks.filter((b) => b.kind !== 'intro' && b.kind !== 'chips')
+  // Карточки «Выпало сегодня» — это пример истории круток, остальное (цифры) идёт в самый конец
+  const historyBlocks = blocks.filter((b) => b.kind === 'cards')
+  const restBlocks = blocks.filter((b) => b.kind !== 'intro' && b.kind !== 'chips' && b.kind !== 'cards')
 
   const [negotiated, setNegotiated] = useLocalState<boolean>('slot-match:negotiated', false)
   const [resultId, setResultId] = useLocalState<string>('slot-match:result', '')
+  const [historyRaw, setHistory] = useLocalState<SpinRecord[]>('slot-match:history', [])
+  const spinHistory = Array.isArray(historyRaw)
+    ? historyRaw.filter((h): h is SpinRecord => !!h && typeof h.id === 'string' && typeof h.at === 'number')
+    : []
   const [spinRequest, setSpinRequest] = useState(0)
   const machineRef = useRef<HTMLDivElement>(null)
   const approved = useMemo(() => CANDIDATES.filter((c) => c.approved), [])
   const rejected = useMemo(() => CANDIDATES.filter((c) => !c.approved), [])
   const result = CANDIDATES.find((c) => c.id === resultId && c.approved) ?? null
+
+  const onResult = (c: Candidate) => {
+    setResultId(c.id)
+    setHistory((prev) => [{ id: c.id, at: Date.now() }, ...(Array.isArray(prev) ? prev : [])].slice(0, 20))
+  }
 
   // Одна кнопка: если агенты ещё не договорились, договариваются мгновенно, и барабаны сразу крутятся
   const requestSpin = () => {
@@ -183,7 +197,12 @@ function SlotMatch() {
   return (
     <div className="flex flex-col gap-8">
       <Toaster id={TOASTER} position="top-center" />
+      {/* 1. Кошелёк монеток и соцбатарейка */}
+      <WalletBar />
+
+      {/* 2. Кнопки и барабаны с обезьянкой */}
       <section className="flex flex-col gap-3">
+        <p className="label-caps text-xs text-primary">Шаг 2 · две кнопки</p>
         <h2 className="text-2xl leading-tight lg:text-3xl">{intro?.title ?? 'Кинь какашку в яблоко'}</h2>
         <p className="text-base leading-relaxed text-muted-foreground">
           {intro?.text ?? 'Нажми 💩, потом 🍎. Обезьянка бросит, барабаны закрутятся, и выпадет одно знакомство на сегодня.'}
@@ -198,8 +217,6 @@ function SlotMatch() {
 
       {chipBlocks.length > 0 && <ScreenBlocks blocks={chipBlocks} screenId="slot-match" />}
 
-      <Negotiation done={negotiated} onDone={() => setNegotiated(true)} onRestart={() => setNegotiated(false)} />
-
       <div ref={machineRef}>
         <SlotMachine
           locked={negotiated !== true}
@@ -207,18 +224,116 @@ function SlotMatch() {
           lastResult={result}
           spinRequest={spinRequest}
           onRequestSpin={requestSpin}
-          onResult={(c) => setResultId(c.id)}
+          onResult={onResult}
         />
       </div>
 
+      {/* 3–4. Выпавший человек: зачем говорить и первый шаг на 10 минут */}
       {negotiated && result && <AgentNoteCard person={result} />}
 
+      {/* Как агенты отбирали людей в барабаны */}
+      <Negotiation done={negotiated} onDone={() => setNegotiated(true)} onRestart={() => setNegotiated(false)} />
+
       {negotiated && <RejectedList list={rejected} />}
+
+      {/* 5. История круток */}
+      <SpinHistory history={spinHistory} />
+
+      {historyBlocks.length > 0 && <ScreenBlocks blocks={historyBlocks} screenId="slot-match" />}
 
       <Connections newPerson={negotiated ? result : null} />
 
       {restBlocks.length > 0 && <ScreenBlocks blocks={restBlocks} screenId="slot-match" />}
     </div>
+  )
+}
+
+/* ---------- Кошелёк и батарейка ---------- */
+
+function WalletBar() {
+  const [coinsRaw] = useLocalState<number>(COINS_KEY, COINS_START)
+  const [battery] = useLocalState<Battery>('home:battery', () => ({ week: weekKey(Date.now()), left: BATTERY_MAX }))
+  const coins = safeCoins(coinsRaw)
+  const week = weekKey(Date.now())
+  const left =
+    battery?.week === week && typeof battery.left === 'number' && Number.isFinite(battery.left)
+      ? Math.max(0, Math.min(BATTERY_MAX, battery.left))
+      : BATTERY_MAX
+  const BatteryIcon = left === 0 ? BatteryWarningIcon : left === 1 ? BatteryLowIcon : left === 2 ? BatteryMediumIcon : BatteryFullIcon
+
+  return (
+    <section className="flex flex-col gap-3" aria-label="Кошелёк и соцбатарейка">
+      <p className="label-caps text-xs text-primary">Шаг 1 · что у тебя есть</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Card size="sm">
+          <CardHeader>
+            <CardDescription className="flex items-center gap-1.5">
+              <CoinsIcon className="size-4 text-primary" aria-hidden />
+              Кошелёк
+            </CardDescription>
+            <CardTitle className="text-2xl tabular-nums">🪙 × {coins}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xs text-muted-foreground">Крутка без обезьянки стоит 1 🪙. Обезьянка кидается бесплатно.</p>
+          </CardContent>
+        </Card>
+        <Card size="sm">
+          <CardHeader>
+            <CardDescription className="flex items-center gap-1.5">
+              <BatteryIcon className="size-4 text-primary" aria-hidden />
+              Соцбатарейка
+            </CardDescription>
+            <CardTitle className="text-2xl tabular-nums">{Math.round((left / BATTERY_MAX) * 100)}%</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            <Progress value={(left / BATTERY_MAX) * 100} aria-label="Заряд соцбатарейки" />
+            <p className="text-xs text-muted-foreground">
+              {countLabel(left, ['знакомство', 'знакомства', 'знакомств'])} до понедельника
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    </section>
+  )
+}
+
+/* ---------- История круток ---------- */
+
+interface SpinRecord {
+  id: string
+  at: number
+}
+
+function SpinHistory({ history }: { history: SpinRecord[] }) {
+  return (
+    <section className="flex flex-col gap-3" aria-label="История круток">
+      <div>
+        <p className="label-caps text-xs text-primary">Шаг 5 · история</p>
+        <h2 className="text-2xl lg:text-4xl">История круток</h2>
+        <p className="text-sm text-muted-foreground">Кого уже выкинули барабаны. Хранится в этом браузере.</p>
+      </div>
+      {history.length === 0 ? (
+        <p className="rounded-xl bg-muted p-4 text-sm">Пока пусто: первая крутка ещё впереди. Ниже пример того, что обычно выпадает.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border px-3">
+          {history.map((h, i) => {
+            const c = CANDIDATES.find((x) => x.id === h.id)
+            return (
+              <li key={`${h.id}-${h.at}-${i}`} className="flex min-h-12 items-center gap-3 py-2">
+                <span className="text-2xl" aria-hidden>
+                  {c?.emoji ?? '🐒'}
+                </span>
+                <span className="min-w-0 flex-1 text-sm">
+                  <span className="font-semibold">{c?.name ?? 'Загадочный человек'}</span>
+                  {c?.role ? `, ${c.role}` : ''}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">{formatDate(new Date(h.at))}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -289,7 +404,7 @@ function Negotiation({ done, onDone, onRestart }: { done: boolean; onDone: () =>
   return (
     <Card>
       <CardHeader>
-        <p className="label-caps text-xs text-primary">Шаг 1 · агенты-привратники</p>
+        <p className="label-caps text-xs text-primary">За кулисами · агенты-привратники</p>
         <CardTitle className="text-xl">Агенты договариваются</CardTitle>
         <CardDescription>
           Перед прокруткой ваш агент сверяет «Мне нужно» и «Я могу» с агентами 8 кандидатов. В барабаны попадут только
@@ -826,39 +941,50 @@ function AgentNoteCard({ person }: { person: Candidate }) {
   const points = [
     { Icon: SparklesIcon, title: 'Зачем вам говорить', text: note.why },
     { Icon: MessageCircleQuestionIcon, title: 'О чём спросить', text: note.ask },
-    { Icon: ClockIcon, title: 'Что сделать вместе за 10 минут', text: note.together },
   ]
   return (
-    <Card className="anim-pop">
-      <CardHeader>
-        <div className="flex items-center gap-3">
-          <Avatar size="lg" className="ring-2 ring-primary">
-            <AvatarFallback className="text-xl">{person.emoji}</AvatarFallback>
-          </Avatar>
-          <div>
-            <p className="label-caps text-xs text-primary">Записка от агента</p>
-            <CardTitle className="text-xl">
-              {person.name}, {person.role}
-            </CardTitle>
+    <>
+      <Card className="anim-pop">
+        <CardHeader>
+          <p className="label-caps text-xs text-primary">Шаг 3 · кто выпал и зачем вам говорить</p>
+          <div className="flex items-center gap-3">
+            <Avatar size="lg" className="ring-2 ring-primary">
+              <AvatarFallback className="text-xl">{person.emoji}</AvatarFallback>
+            </Avatar>
+            <div>
+              <p className="text-xs text-muted-foreground">Записка от агента</p>
+              <CardTitle className="text-xl">
+                {person.name}, {person.role}
+              </CardTitle>
+            </div>
           </div>
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <ol className="flex flex-col gap-3">
-          {points.map((p, i) => (
-            <li key={p.title} className="flex gap-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-                <p.Icon className="size-4" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold">
-                  {i + 1}. {p.title}
-                </p>
-                <p className="text-sm">{p.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <ol className="flex flex-col gap-3">
+            {points.map((p, i) => (
+              <li key={p.title} className="flex gap-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                  <p.Icon className="size-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold">
+                    {i + 1}. {p.title}
+                  </p>
+                  <p className="text-sm">{p.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="text-xs text-muted-foreground">Записку написал ИИ понарошку: заготовленные ответы</p>
+        </CardContent>
+      </Card>
+
+      <section className="poster anim-pop flex flex-col gap-3 rounded-sheet p-5" aria-label="Первый шаг на 10 минут">
+        <p className="label-caps text-xs">Шаг 4 · первый шаг на 10 минут</p>
+        <p className="flex gap-2 text-lg leading-snug">
+          <ClockIcon className="mt-1 size-5 shrink-0 text-accent" aria-hidden />
+          {note.together}
+        </p>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button variant={sent ? 'secondary' : 'default'} className="min-h-11" onClick={write}>
             {sent ? <CheckIcon data-icon="inline-start" /> : <SendIcon data-icon="inline-start" />}
@@ -869,9 +995,8 @@ function AgentNoteCard({ person }: { person: Candidate }) {
             Напомнить позже
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">Записку написал ИИ понарошку: заготовленные ответы</p>
-      </CardContent>
-    </Card>
+      </section>
+    </>
   )
 }
 
@@ -961,7 +1086,7 @@ function Connections({ newPerson }: { newPerson: Candidate | null }) {
   return (
     <section id={CONNECTIONS_ANCHOR} className="flex scroll-mt-20 flex-col gap-3">
       <div>
-        <p className="label-caps text-xs text-primary">Шаг 3</p>
+        <p className="label-caps text-xs text-primary">История · связи на 30 дней</p>
         <h2 className="text-2xl lg:text-4xl">Мои связи</h2>
         <p className="text-sm text-muted-foreground">
           Каждая связь живёт 30 дней. Сделали что-то вместе — ещё 30 и +1 🪙 для слот-машины. Ничего не сделали — связь
