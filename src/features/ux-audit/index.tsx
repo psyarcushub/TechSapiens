@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import confetti from 'canvas-confetti'
-import { PartyPopperIcon, RefreshCwIcon, RotateCcwIcon, UsersIcon } from 'lucide-react'
+import { ClipboardCheckIcon, PartyPopperIcon, RefreshCwIcon, RotateCcwIcon, UsersIcon } from 'lucide-react'
 import type { FeatureManifest } from '../../app/types'
 import { useFeatures } from '../../app/features-context'
 import { hashString } from '../../data/random'
 import { useLocalState } from '../../lib/store'
 import { countLabel } from '../../lib/format'
 import { Badge } from '@/components/ui/badge'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
@@ -69,7 +70,12 @@ function UxAudit() {
   const [saved, setSaved] = useLocalState<Scores>('ux-audit:scores', {})
   const [log, setLog] = useLocalState<LogItem[]>('ux-audit:log', [])
   const [round, setRound] = useLocalState<number>('ux-audit:round', 0)
+  const [lastRaw, setLast] = useLocalState<{ round: number; before: number; after: number; fixes: number; top: string } | null>(
+    'ux-audit:last',
+    null,
+  )
   const [celebrate, setCelebrate] = useState(false)
+  const last = lastRaw && typeof lastRaw === 'object' && typeof lastRaw.after === 'number' ? lastRaw : null
 
   const scoreOf = (id: string): number[] => {
     const s = saved?.[id]
@@ -122,6 +128,9 @@ function UxAudit() {
         ? lines.map((t, k) => ({ id: `${r}-${k}`, text: `Итерация ${r}. ${t}` }))
         : [{ id: `${r}-0`, text: `Итерация ${r}. Улучшать нечего, пользователи плачут от счастья` }]
       setLog((l) => [...entries, ...(Array.isArray(l) ? l : [])].slice(0, 60))
+      const nextAll = screens.flatMap((s) => next[s.id] ?? scoreOf(s.id))
+      const after = nextAll.length ? nextAll.reduce((a, b) => a + b, 0) / nextAll.length : 0
+      setLast({ round: r, before: avg, after, fixes: lines.length, top: lines[0] ?? 'Улучшать нечего' })
       const done = screens.length > 0 && screens.every((s) => (next[s.id] ?? []).every((v) => v >= 10))
       if (done) {
         setCelebrate(true)
@@ -136,6 +145,7 @@ function UxAudit() {
     setSaved({})
     setLog([])
     setRound(0)
+    setLast(null)
     setCelebrate(false)
   }
 
@@ -159,6 +169,21 @@ function UxAudit() {
           </Button>
         </div>
       </section>
+
+      {last && (
+        <Alert key={last.round} className="anim-pop">
+          <ClipboardCheckIcon />
+          <AlertTitle>
+            Итерация {last.round}: {last.before.toFixed(1)} → {last.after.toFixed(1)}
+          </AlertTitle>
+          <AlertDescription>
+            {last.fixes > 0
+              ? `Исправлено ${countLabel(last.fixes, ['метрика', 'метрики', 'метрик'])}. Например: ${last.top}.`
+              : 'Улучшать нечего, пользователи плачут от счастья.'}{' '}
+            Аудит понарошку: оценки ставят вымышленные персоны.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {allDone && (
         <Card className={cn('border-primary text-center', celebrate && 'anim-pop')}>

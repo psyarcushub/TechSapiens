@@ -1,15 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   BriefcaseIcon,
   CheckIcon,
   HandshakeIcon,
+  InboxIcon,
   LogOutIcon,
   MessageSquareQuoteIcon,
   PhoneCallIcon,
+  PhoneOffIcon,
   PlusIcon,
   TimerIcon,
   Trash2Icon,
+  UserRoundIcon,
+  XIcon,
 } from 'lucide-react'
+import { Toaster, toast } from 'sonner'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
 import { cn } from '@/lib/utils'
@@ -22,6 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DEMO_CANDIDATES, DEMO_VACANCIES, TAG_OPTIONS } from './data'
@@ -39,6 +45,17 @@ export const feature: FeatureManifest = {
 }
 
 const SLOTS = ['Сегодня 16:00', 'Сегодня 18:30', 'Завтра 11:00', 'Завтра 15:10']
+
+const RESPONSE_LINES = [
+  'Прочитал «даём» два раза. Хочу поговорить про «нужно».',
+  'Коллеги сказали, что это про меня. Сам о себе писать не буду, тут нельзя.',
+  'Готов на 10 минут. Больше не надо, я сам ненавижу длинные созвоны.',
+  'Печеньки решили всё. Откликаюсь.',
+]
+
+type ResponseStatus = 'new' | 'invited' | 'declined'
+
+const CALL_SECONDS = 600
 
 function initials(name: string): string {
   return name
@@ -60,6 +77,15 @@ function matchWeight(v: Vacancy | undefined, c: Candidate): { weight: number; co
 }
 
 function Employer() {
+  return (
+    <>
+      <EmployerBody />
+      <Toaster position="top-center" />
+    </>
+  )
+}
+
+function EmployerBody() {
   const [isHr, setIsHr] = useLocalState<boolean>('employer:hr', false)
   const [vacancies, setVacancies] = useLocalState<Vacancy[]>('employer:vacancies', DEMO_VACANCIES)
   const [calls, setCalls] = useLocalState<Record<string, string>>('employer:calls', {})
@@ -68,9 +94,16 @@ function Employer() {
   const [calling, setCalling] = useState<Candidate | null>(null)
   const [slot, setSlot] = useState(SLOTS[0] ?? '')
   const [callDone, setCallDone] = useState(false)
+  const [responses, setResponses] = useLocalState<Record<string, ResponseStatus>>('employer:responses', {})
+  const [callsDone, setCallsDone] = useLocalState<Record<string, boolean>>('employer:calls-done', {})
+  const [openCand, setOpenCand] = useState<Candidate | null>(null)
+  const [liveCall, setLiveCall] = useState<Candidate | null>(null)
 
   const list = Array.isArray(vacancies) ? vacancies : []
   const selected = list.find((v) => v.id === selectedId) ?? list[0]
+  const callsMap = calls && typeof calls === 'object' ? calls : {}
+  const doneMap = callsDone && typeof callsDone === 'object' ? callsDone : {}
+  const respMap = responses && typeof responses === 'object' ? responses : {}
 
   if (!isHr) {
     return (
@@ -82,7 +115,14 @@ function Employer() {
             Карточка «нужно / даём», кандидаты с отзывами тех, с кем они реально работали, и звонок на 10 минут вместо пяти
             этапов собеседования.
           </p>
-          <Button size="lg" className="self-start" onClick={() => setIsHr(true)}>
+          <Button
+            size="lg"
+            className="self-start"
+            onClick={() => {
+              setIsHr(true)
+              toast('Добро пожаловать, HR! Проверку прошли на честном слове')
+            }}
+          >
             <BriefcaseIcon data-icon="inline-start" /> Я точно HR
           </Button>
           <p className="text-xs opacity-70">Вход понарошку: мы верим на слово. Пароль не нужен, честность нужна.</p>
@@ -107,25 +147,52 @@ function Employer() {
 
   const ranked = DEMO_CANDIDATES.map((c) => ({ c, ...matchWeight(selected, c) })).sort((a, b) => b.weight - a.weight)
   const callKey = (c: Candidate) => `${selected?.id ?? 'none'}:${c.id}`
+  const applicants = ranked.slice(0, 3).map((r, i) => ({ ...r, line: RESPONSE_LINES[(i + (selected?.role.length ?? 0)) % RESPONSE_LINES.length] ?? '' }))
+  const newResponses = applicants.filter((a) => (respMap[callKey(a.c)] ?? 'new') === 'new').length
+
+  const openCall = (c: Candidate) => {
+    setOpenCand(null)
+    setCalling(c)
+    setCallDone(false)
+    setSlot(SLOTS[0] ?? '')
+  }
+
+  const setResponse = (c: Candidate, status: ResponseStatus) => {
+    if (status === 'invited') {
+      openCall(c)
+      return
+    }
+    setResponses((prev) => ({ ...(prev && typeof prev === 'object' ? prev : {}), [callKey(c)]: status }))
+    if (status === 'declined') toast(`${c.name}: вежливый отказ улетел понарошку`)
+  }
 
   const addVacancy = (v: Vacancy) => {
     setVacancies((prev) => [v, ...(Array.isArray(prev) ? prev : [])])
     setSelectedId(v.id)
     setCreating(false)
+    toast(`Карточка «${v.role}» опубликована. Кандидаты уже читают «даём»`)
   }
 
   const removeVacancy = (id: string) => {
     setVacancies((prev) => (Array.isArray(prev) ? prev.filter((v) => v.id !== id) : []))
+    toast('Вакансия удалена')
   }
 
   const confirmCall = () => {
     if (!calling) return
     try {
       setCalls((prev) => ({ ...prev, [callKey(calling)]: slot }))
+      setResponses((prev) => ({ ...(prev && typeof prev === 'object' ? prev : {}), [callKey(calling)]: 'invited' }))
       setCallDone(true)
     } catch {
       setCallDone(false)
     }
+  }
+
+  const finishCall = (c: Candidate) => {
+    setCallsDone((prev) => ({ ...(prev && typeof prev === 'object' ? prev : {}), [callKey(c)]: true }))
+    setLiveCall(null)
+    toast(`Звонок с ${c.name} завершён. Понарошку, но с пользой`)
   }
 
   return (
@@ -204,6 +271,57 @@ function Employer() {
 
       {selected && (
         <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="label-caps text-xs text-muted-foreground">Отклики на «{selected.role}»</p>
+              <h2 className="text-2xl lg:text-4xl">Отклики</h2>
+            </div>
+            <Badge variant={newResponses > 0 ? 'default' : 'outline'} className="h-8 px-3 text-sm">
+              <InboxIcon /> {newResponses > 0 ? `${newResponses} новых` : 'всё разобрано'}
+            </Badge>
+          </div>
+          {applicants.map(({ c, weight, line }) => {
+            const status = respMap[callKey(c)] ?? 'new'
+            return (
+              <Card key={c.id} size="sm" className={cn(status === 'declined' && 'opacity-60')}>
+                <CardHeader>
+                  <CardTitle className="text-base">{c.name}</CardTitle>
+                  <CardDescription>
+                    {c.role} · совпадение {weight}%
+                  </CardDescription>
+                  <CardAction>
+                    {status === 'invited' && <Badge>Позван</Badge>}
+                    {status === 'declined' && <Badge variant="outline">Не сейчас</Badge>}
+                    {status === 'new' && <Badge variant="secondary">Новый</Badge>}
+                  </CardAction>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  <p className="rounded-lg bg-muted p-3 text-sm">«{line}»</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" className="min-h-11" onClick={() => setOpenCand(c)}>
+                      <UserRoundIcon data-icon="inline-start" /> Открыть
+                    </Button>
+                    {status !== 'invited' && (
+                      <Button size="sm" className="min-h-11" onClick={() => setResponse(c, 'invited')}>
+                        <PhoneCallIcon data-icon="inline-start" /> Позвать
+                      </Button>
+                    )}
+                    {status === 'new' && (
+                      <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setResponse(c, 'declined')}>
+                        <XIcon data-icon="inline-start" /> Не сейчас
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+          <p className="text-xs text-muted-foreground">Отклики демонстрационные: их пишут вымышленные кандидаты, ответы никуда не уходят.</p>
+        </section>
+      )}
+
+      {selected && (
+        <section className="flex flex-col gap-3">
           <div>
             <p className="label-caps text-xs text-muted-foreground">Кандидаты под вакансию</p>
             <h2 className="text-2xl lg:text-4xl">{selected.role}</h2>
@@ -212,7 +330,8 @@ function Employer() {
             </p>
           </div>
           {ranked.map(({ c, weight, common }) => {
-            const booked = calls[callKey(c)]
+            const booked = callsMap[callKey(c)]
+            const talked = !!doneMap[callKey(c)]
             return (
               <Card key={c.id} size="sm">
                 <CardHeader>
@@ -251,21 +370,22 @@ function Employer() {
                     ))}
                   </ul>
                 </CardContent>
-                <CardFooter>
+                <CardFooter className="flex flex-wrap gap-2">
+                  <Button variant="outline" className="min-h-11" onClick={() => setOpenCand(c)}>
+                    <UserRoundIcon data-icon="inline-start" /> Открыть кандидата
+                  </Button>
                   {booked ? (
-                    <Badge variant="secondary" className="h-9 px-3 text-sm">
-                      <PhoneCallIcon /> Звонок: {booked}
-                    </Badge>
+                    <>
+                      <Badge variant="secondary" className="h-9 px-3 text-sm">
+                        <PhoneCallIcon /> {talked ? 'Поговорили' : `Звонок: ${booked}`}
+                      </Badge>
+                      <Button className="min-h-11" onClick={() => setLiveCall(c)}>
+                        <TimerIcon data-icon="inline-start" /> {talked ? 'Позвонить ещё раз' : 'Начать звонок'}
+                      </Button>
+                    </>
                   ) : (
-                    <Button
-                      className="w-full sm:w-auto"
-                      onClick={() => {
-                        setCalling(c)
-                        setCallDone(false)
-                        setSlot(SLOTS[0] ?? '')
-                      }}
-                    >
-                      <TimerIcon data-icon="inline-start" /> Позвать на 10 минут
+                    <Button className="min-h-11" onClick={() => openCall(c)}>
+                      <TimerIcon data-icon="inline-start" /> Звонок на 10 минут
                     </Button>
                   )}
                 </CardFooter>
@@ -312,7 +432,20 @@ function Employer() {
           )}
           <DialogFooter>
             {callDone ? (
-              <Button onClick={() => setCalling(null)}>Отлично</Button>
+              <>
+                <Button variant="outline" onClick={() => setCalling(null)}>
+                  Позже
+                </Button>
+                <Button
+                  onClick={() => {
+                    const c = calling
+                    setCalling(null)
+                    if (c) setLiveCall(c)
+                  }}
+                >
+                  <TimerIcon data-icon="inline-start" /> Начать сейчас
+                </Button>
+              </>
             ) : (
               <Button onClick={confirmCall}>
                 <PhoneCallIcon data-icon="inline-start" /> Позвать
@@ -321,7 +454,133 @@ function Employer() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Sheet open={!!openCand} onOpenChange={(o) => !o && setOpenCand(null)}>
+        <SheetContent side="bottom" className="max-h-[90vh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>{openCand?.name ?? 'Кандидат'}</SheetTitle>
+            <SheetDescription>
+              {openCand ? `${openCand.role} · ${openCand.city}` : ''}
+            </SheetDescription>
+          </SheetHeader>
+          {openCand && (
+            <CandidateProfile
+              c={openCand}
+              weight={matchWeight(selected, openCand).weight}
+              common={matchWeight(selected, openCand).common}
+              booked={callsMap[callKey(openCand)]}
+              onCall={() => openCall(openCand)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <FakeCallDialog candidate={liveCall} onClose={() => setLiveCall(null)} onFinish={finishCall} />
     </div>
+  )
+}
+
+function CandidateProfile({
+  c,
+  weight,
+  common,
+  booked,
+  onCall,
+}: {
+  c: Candidate
+  weight: number
+  common: string[]
+  booked?: string
+  onCall: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-4 px-4 pb-6">
+      <div className="flex items-center gap-3">
+        <Avatar size="lg" className="ring-2 ring-primary">
+          <AvatarFallback>{initials(c.name)}</AvatarFallback>
+        </Avatar>
+        <div className="flex flex-col">
+          <span className="text-3xl font-semibold text-primary">{weight}%</span>
+          <span className="text-sm text-muted-foreground">совпадение с вакансией</span>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {(c.tags ?? []).map((t) => (
+          <Badge key={t} variant={common.includes(t) ? 'default' : 'outline'}>
+            {t}
+          </Badge>
+        ))}
+      </div>
+      <div className="flex flex-col gap-2">
+        <p className="label-caps text-xs text-muted-foreground">Профиль написали коллеги</p>
+        {(c.reviews ?? []).map((r) => (
+          <div key={r.text} className="rounded-lg bg-muted p-3 text-sm">
+            «{r.text}»<span className="block text-muted-foreground">— {r.from}</span>
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">Самоописания нет: о себе здесь писать нельзя. Кандидат демонстрационный.</p>
+      {booked ? (
+        <Badge variant="secondary" className="h-9 self-start px-3 text-sm">
+          <PhoneCallIcon /> Звонок уже назначен: {booked}
+        </Badge>
+      ) : (
+        <Button size="lg" onClick={onCall}>
+          <TimerIcon data-icon="inline-start" /> Звонок на 10 минут
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function FakeCallDialog({
+  candidate,
+  onClose,
+  onFinish,
+}: {
+  candidate: Candidate | null
+  onClose: () => void
+  onFinish: (c: Candidate) => void
+}) {
+  const [left, setLeft] = useState(CALL_SECONDS)
+
+  useEffect(() => {
+    if (!candidate) return undefined
+    setLeft(CALL_SECONDS)
+    const id = window.setInterval(() => setLeft((s) => (s > 0 ? s - 1 : 0)), 1000)
+    return () => window.clearInterval(id)
+  }, [candidate])
+
+  const mm = String(Math.floor(left / 60)).padStart(2, '0')
+  const ss = String(left % 60).padStart(2, '0')
+
+  return (
+    <Dialog open={!!candidate} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Звонок с {candidate?.name ?? 'кандидатом'}</DialogTitle>
+          <DialogDescription>Звонок понарошку: никто не звонит, это таймер на 10 минут, чтобы уложиться.</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col items-center gap-3 py-2">
+          <Avatar size="lg" className="animate-pulse ring-2 ring-primary">
+            <AvatarFallback>{initials(candidate?.name ?? '?')}</AvatarFallback>
+          </Avatar>
+          <p className="text-5xl font-semibold tabular-nums">
+            {mm}:{ss}
+          </p>
+          <Progress value={((CALL_SECONDS - left) / CALL_SECONDS) * 100} className="w-full" />
+          <p className="text-center text-sm text-muted-foreground">
+            {left === 0 ? 'Время вышло. Договоритесь о следующем шаге.' : 'План: 3 минуты «нужно», 3 минуты «даём», 4 минуты вопросы.'}
+          </p>
+          <Badge variant="outline">звонок понарошку</Badge>
+        </div>
+        <DialogFooter>
+          <Button variant="destructive" onClick={() => candidate && onFinish(candidate)}>
+            <PhoneOffIcon data-icon="inline-start" /> Завершить
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

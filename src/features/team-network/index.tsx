@@ -1,14 +1,29 @@
 import { useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
-import { BuildingIcon, CheckIcon, CoffeeIcon, CreditCardIcon, GlobeIcon, LinkIcon, ScaleIcon, UsersIcon } from 'lucide-react'
+import {
+  BuildingIcon,
+  CheckIcon,
+  CoffeeIcon,
+  CopyIcon,
+  CreditCardIcon,
+  DicesIcon,
+  GlobeIcon,
+  LinkIcon,
+  ScaleIcon,
+  SendIcon,
+  Trash2Icon,
+  UsersIcon,
+} from 'lucide-react'
+import { Toaster, toast } from 'sonner'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
 import { formatNumber } from '../../lib/format'
+import { createRandom, demoPeople } from '../../data'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -102,12 +117,87 @@ const PLANS = [
   },
 ]
 
+const COFFEE_TOPICS = [
+  'Что в работе соседа бесит больше всего и как это починить за неделю',
+  'Один процесс, который можно удалить и никто не заметит',
+  'Лучший и худший релиз в жизни, за 5 минут каждый',
+  'Чему один может научить другого за одну кофе-паузу',
+  'Какой чат можно закрыть навсегда',
+]
+
+interface CoffeePair {
+  id: string
+  a: string
+  aRole: string
+  b: string
+  bRole: string
+  topic: string
+  sent: boolean
+}
+
+const TEAM_INVITE = 'https://linkedout.example/team/join/NE-STRATEGI'
+
 function TeamNetwork() {
   const [format, setFormat] = useLocalState<string>('team-network:format', 'internal')
   const [plan, setPlan] = useLocalState<string>('team-network:plan', '')
+  const [pairsRaw, setPairs] = useLocalState<CoffeePair[]>('team-network:pairs', [])
+  const [spins, setSpins] = useLocalState<number>('team-network:spins', 0)
+  const [invitedRaw, setInvited] = useLocalState<string[]>('team-network:invited', [])
+  const [email, setEmail] = useState('')
   const [payingId, setPayingId] = useState<string | null>(null)
   const [company, setCompany] = useState('')
   const [done, setDone] = useState(false)
+  const pairs = Array.isArray(pairsRaw) ? pairsRaw : []
+  const invited = Array.isArray(invitedRaw) ? invitedRaw : []
+
+  const makePair = () => {
+    try {
+      const n = (typeof spins === 'number' ? spins : 0) + 1
+      const rnd = createRandom(`team-coffee-${n}`)
+      const [p1, p2] = rnd.shuffle(demoPeople.filter((p) => p.role !== 'Инвестор'))
+      if (!p1 || !p2) return
+      const pair: CoffeePair = {
+        id: `pair-${Date.now()}`,
+        a: p1.name,
+        aRole: p1.role,
+        b: p2.name,
+        bRole: p2.role,
+        topic: rnd.pick(COFFEE_TOPICS) ?? 'Просто кофе',
+        sent: false,
+      }
+      setSpins(n)
+      setPairs((prev) => [pair, ...(Array.isArray(prev) ? prev : [])].slice(0, 6))
+      toast(`Кофе-пара: ${p1.name} × ${p2.name}`)
+    } catch {
+      toast('Барабаны заело, попробуйте ещё раз')
+    }
+  }
+
+  const sendPair = (id: string) => {
+    setPairs((prev) => (Array.isArray(prev) ? prev.map((p) => (p.id === id ? { ...p, sent: true } : p)) : []))
+    toast('Приглашение на кофе улетело понарошку. Уточка напомнит за 5 минут')
+  }
+
+  const copyInvite = () => {
+    const ok = () => toast('Скопировано')
+    try {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(TEAM_INVITE).then(ok, () => toast('Скопировано (понарошку: браузер не дал доступ к буферу)'))
+      } else {
+        toast('Скопировано (понарошку: браузер не дал доступ к буферу)')
+      }
+    } catch {
+      toast('Скопировано (понарошку: браузер не дал доступ к буферу)')
+    }
+  }
+
+  const invite = () => {
+    const v = email.trim()
+    if (!v) return
+    setInvited((prev) => [v, ...(Array.isArray(prev) ? prev : [])].slice(0, 20))
+    setEmail('')
+    toast(`Приглашение для «${v}» улетело понарошку: писем мы не рассылаем`)
+  }
 
   const f: Format = format === 'external' ? 'external' : 'internal'
   const m = METRICS[f]
@@ -119,6 +209,7 @@ function TeamNetwork() {
     try {
       setPlan(paying.id)
       setDone(true)
+      toast(`${paying.name} подключён понарошку. Списано 0 ₽`)
     } catch {
       setDone(false)
     }
@@ -235,6 +326,92 @@ function TeamNetwork() {
       </section>
 
       <section className="flex flex-col gap-3">
+        <div>
+          <p className="label-caps text-xs text-muted-foreground">Барабаны для команды</p>
+          <h2 className="text-2xl lg:text-4xl">Кофе-пары</h2>
+          <p className="text-sm text-muted-foreground">Жмите, и барабаны сведут двух коллег на 10 минут кофе с темой для разговора.</p>
+        </div>
+        <Button size="lg" className="self-start" onClick={makePair}>
+          <DicesIcon data-icon="inline-start" /> Собрать кофе-пару
+        </Button>
+        {pairs.length === 0 && <p className="text-sm text-muted-foreground">Пар пока нет. Кофе стынет.</p>}
+        {pairs.map((p, i) => (
+          <Card key={p.id} size="sm" className={cn(i === 0 && 'anim-pop')}>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <CoffeeIcon className="size-5 shrink-0 text-primary" />
+                <span className="min-w-0">
+                  {p.a} × {p.b}
+                </span>
+              </CardTitle>
+              <CardDescription>
+                {p.aRole} и {p.bRole} · тема: {p.topic}
+              </CardDescription>
+              <CardAction>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Убрать пару"
+                  onClick={() => setPairs((prev) => (Array.isArray(prev) ? prev.filter((x) => x.id !== p.id) : []))}
+                >
+                  <Trash2Icon />
+                </Button>
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              {p.sent ? (
+                <Badge variant="secondary" className="h-9 px-3 text-sm">
+                  <CheckIcon /> Кофе назначен понарошку
+                </Badge>
+              ) : (
+                <Button className="min-h-11" onClick={() => sendPair(p.id)}>
+                  <SendIcon data-icon="inline-start" /> Отправить на кофе
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+        <p className="text-xs text-muted-foreground">Коллеги демонстрационные, приглашения на кофе никуда не уходят.</p>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-2xl lg:text-4xl">Позвать команду</h2>
+        <Card size="sm">
+          <CardContent className="flex flex-col gap-3">
+            <div className="truncate rounded-lg bg-muted px-3 py-2.5 font-mono text-sm">{TEAM_INVITE}</div>
+            <Button variant="outline" className="min-h-11 self-start" onClick={copyInvite}>
+              <CopyIcon data-icon="inline-start" /> Скопировать ссылку
+            </Button>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="tn-email">Почта или имя коллеги</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="tn-email"
+                  className="h-11"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="gleb@example.com"
+                />
+                <Button className="min-h-11" disabled={!email.trim()} onClick={invite}>
+                  <SendIcon data-icon="inline-start" /> Позвать
+                </Button>
+              </div>
+            </div>
+            {invited.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {invited.map((x, i) => (
+                  <Badge key={`${x}-${i}`} variant="outline" className="max-w-full">
+                    {x} · письмо понарошку
+                  </Badge>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">Ссылка-заглушка, рассылки нет: приглашения хранятся только в этом браузере.</p>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-3">
         <h2 className="text-2xl lg:text-4xl">Тарифы</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {PLANS.map((p) => {
@@ -317,6 +494,7 @@ function TeamNetwork() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Toaster position="top-center" />
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CoinsIcon, HandHeartIcon, PlusIcon, ShoppingBagIcon, CheckIcon } from 'lucide-react'
+import { Toaster, toast } from 'sonner'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
 import { countLabel } from '../../lib/format'
@@ -51,6 +52,7 @@ function KarmaExchange() {
   const [mine, setMine] = useLocalState<Offer[]>('karma-exchange:mine', [])
   const [bought, setBought] = useLocalState<string[]>('karma-exchange:bought', [])
   const [log, setLog] = useLocalState<LogItem[]>('karma-exchange:log', [])
+  const [soldRaw, setSold] = useLocalState<string[]>('karma-exchange:sold', [])
   const [text, setText] = useState('')
   const [price, setPrice] = useState('15')
   const [helped, setHelped] = useState('')
@@ -59,15 +61,35 @@ function KarmaExchange() {
   const offers = [...(Array.isArray(mine) ? mine : []), ...DEMO_OFFERS]
   const boughtList = Array.isArray(bought) ? bought : []
   const logList = Array.isArray(log) ? log : []
+  const sold = Array.isArray(soldRaw) ? soldRaw : []
 
   const addLog = (t: string, delta: number) =>
     setLog((l) => [{ id: `${Date.now()}-${Math.random()}`, text: t, delta }, ...(Array.isArray(l) ? l : [])].slice(0, 8))
 
   const buy = (o: Offer) => {
-    if (safeBalance < o.price || boughtList.includes(o.id)) return
+    if (boughtList.includes(o.id)) return
+    if (safeBalance < o.price) {
+      toast(`Не хватает ${o.price - safeBalance} кармы. Помоги кому-нибудь`)
+      return
+    }
     setBalance(safeBalance - o.price)
     setBought((b) => [...(Array.isArray(b) ? b : []), o.id])
     addLog(`Купил: ${o.text}`, -o.price)
+    toast(`−${o.price} кармы. ${o.who} уже пишет интро (понарошку)`)
+  }
+
+  const sell = (o: Offer) => {
+    if (sold.includes(o.id)) return
+    const buyer = ['Нино', 'Максим', 'Аня', 'Гиорги', 'Дэн'][o.text.length % 5] ?? 'Кто-то'
+    setBalance(safeBalance + o.price)
+    setSold((s) => [...(Array.isArray(s) ? s : []), o.id])
+    addLog(`${buyer} купил твоё: ${o.text}`, o.price)
+    toast(`+${o.price} кармы! ${buyer} купил твоё предложение (покупатель понарошку)`)
+  }
+
+  const withdraw = (o: Offer) => {
+    setMine((m) => (Array.isArray(m) ? m.filter((x) => x.id !== o.id) : []))
+    toast('Предложение снято с биржи')
   }
 
   const publish = () => {
@@ -77,6 +99,7 @@ function KarmaExchange() {
     setMine((m) => [{ id: `my-${Date.now()}`, who: 'Ты', text: t, price: p, mine: true }, ...(Array.isArray(m) ? m : [])])
     setText('')
     addLog(`Выставил: ${t}`, 0)
+    toast('Выставлено на биржу. Ждём покупателя')
   }
 
   const markHelped = () => {
@@ -84,6 +107,7 @@ function KarmaExchange() {
     setBalance(safeBalance + HELP_REWARD)
     addLog(`Помог человеку: ${name}`, HELP_REWARD)
     setHelped('')
+    toast(`+${HELP_REWARD} кармы за помощь`)
   }
 
   return (
@@ -127,12 +151,16 @@ function KarmaExchange() {
                 <CardTitle className="text-base">
                   {o.text} — {countLabel(o.price, KARMA)}
                 </CardTitle>
-                {o.mine && <CardDescription>Твоё предложение. Ждём покупателя, понарошку.</CardDescription>}
+                {o.mine && (
+                  <CardDescription>
+                    {sold.includes(o.id) ? 'Продано! Карма уже на балансе.' : 'Твоё предложение. Ждём покупателя, понарошку.'}
+                  </CardDescription>
+                )}
                 {!o.mine && (
                   <CardAction>
                     <Button
-                      variant={isBought ? 'secondary' : 'default'}
-                      disabled={isBought || cant}
+                      variant={isBought ? 'secondary' : cant ? 'outline' : 'default'}
+                      disabled={isBought}
                       onClick={() => buy(o)}
                       aria-label={`Купить за ${o.price}`}
                     >
@@ -142,6 +170,16 @@ function KarmaExchange() {
                   </CardAction>
                 )}
               </CardHeader>
+              {o.mine && !sold.includes(o.id) && (
+                <CardContent className="flex flex-wrap gap-2">
+                  <Button size="sm" className="min-h-11" onClick={() => sell(o)}>
+                    <CoinsIcon data-icon="inline-start" /> Найти покупателя
+                  </Button>
+                  <Button size="sm" variant="ghost" className="min-h-11" onClick={() => withdraw(o)}>
+                    Снять
+                  </Button>
+                </CardContent>
+              )}
               {!o.mine && !isBought && cant && (
                 <CardContent>
                   <p className="text-sm text-muted-foreground">Не хватает кармы. Помоги кому-нибудь.</p>
@@ -194,6 +232,7 @@ function KarmaExchange() {
       )}
 
       <p className="text-center text-xs text-muted-foreground">Демо-валюта без денег. Карму нельзя купить, вывести или обменять на лари.</p>
+      <Toaster position="top-center" />
     </div>
   )
 }

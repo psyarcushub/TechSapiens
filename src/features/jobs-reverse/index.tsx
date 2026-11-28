@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { motion } from 'motion/react'
+import { Toaster, toast } from 'sonner'
 import {
   CheckIcon,
   ClipboardCopyIcon,
   HeartIcon,
+  PhoneCallIcon,
   PlayIcon,
   RotateCcwIcon,
   FastForwardIcon,
@@ -128,6 +130,7 @@ function JobsReverse() {
       <SwipeArena terms={terms} verdicts={verdicts} />
 
       {restBlocks.length > 0 && <ScreenBlocks blocks={restBlocks} screenId="jobs-reverse" />}
+      <Toaster position="top-center" />
     </div>
   )
 }
@@ -271,13 +274,28 @@ function CandidateCard({ terms }: { terms: Terms }) {
 type Phase = 'idle' | 'show' | 'swipe' | 'done'
 
 function SwipeArena({ terms, verdicts }: { terms: Terms; verdicts: Verdict[] }) {
-  const [phase, setPhase] = useState<Phase>('idle')
+  const [savedRaw, setSaved] = useLocalState<{ id: string; yes: boolean }[]>('jobs-reverse:results', [])
+  const restore = (): Verdict[] => {
+    const arr = Array.isArray(savedRaw) ? savedRaw : []
+    const out: Verdict[] = []
+    for (const s of arr) {
+      const c = COMPANIES.find((x) => x.id === s?.id)
+      if (c) out.push({ company: c, yes: !!s.yes, reason: s.yes ? c.yes : c.no })
+    }
+    return out
+  }
+  const [phase, setPhase] = useState<Phase>(() => (restore().length ? 'done' : 'idle'))
   const [index, setIndex] = useState(0)
-  const [results, setResults] = useState<Verdict[]>([])
+  const [results, setResults] = useState<Verdict[]>(restore)
   const [burst, setBurst] = useState(0)
-  const [snapshot, setSnapshot] = useState<Verdict[]>([])
+  const [snapshot, setSnapshot] = useState<Verdict[]>(restore)
 
   const current = snapshot[index]
+
+  useEffect(() => {
+    if (phase !== 'done') return
+    setSaved(results.map((r) => ({ id: r.company.id, yes: r.yes })))
+  }, [phase, results, setSaved])
 
   useEffect(() => {
     if (phase === 'show') {
@@ -458,7 +476,18 @@ function SwipeArena({ terms, verdicts }: { terms: Terms; verdicts: Verdict[] }) 
 
 function OfferCard({ company, terms, fresh }: { company: Company; terms: Terms; fresh: boolean }) {
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
+  const [replies, setReplies] = useLocalState<Record<string, 'accepted' | 'declined'>>('jobs-reverse:replies', {})
+  const reply = replies && typeof replies === 'object' ? replies[company.id] : undefined
   const text = offerText(company, terms)
+
+  const answer = (status: 'accepted' | 'declined') => {
+    setReplies((prev) => ({ ...(prev && typeof prev === 'object' ? prev : {}), [company.id]: status }))
+    toast(
+      status === 'accepted'
+        ? `«${company.name}» ждёт тебя на звонок на 10 минут. Звонок понарошку`
+        : `«${company.name}» получила вежливый отказ. Понарошку, никто не обиделся`,
+    )
+  }
 
   useEffect(() => {
     if (!copied) return undefined
@@ -471,8 +500,10 @@ function OfferCard({ company, terms, fresh }: { company: Company; terms: Terms; 
       if (!navigator.clipboard) throw new Error('no clipboard')
       await navigator.clipboard.writeText(text)
       setCopied('ok')
+      toast('Скопировано')
     } catch {
       setCopied('fail')
+      toast('Браузер не дал скопировать, выдели текст вручную')
     }
   }
 
@@ -494,6 +525,28 @@ function OfferCard({ company, terms, fresh }: { company: Company; terms: Terms; 
       <CardContent className="flex flex-col gap-2">
         <p className="whitespace-pre-line rounded-xl bg-muted p-3 text-sm">{text}</p>
         {copied === 'fail' && <p className="text-xs text-destructive">Браузер не дал скопировать. Выдели текст и скопируй вручную.</p>}
+        {reply === 'accepted' && (
+          <Badge className="h-9 self-start px-3 text-sm">
+            <PhoneCallIcon /> Принят · звонок понарошку
+          </Badge>
+        )}
+        {reply === 'declined' && (
+          <Badge variant="outline" className="h-9 self-start px-3 text-sm">
+            Отказано вежливо
+          </Badge>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {reply !== 'accepted' && (
+            <Button size="sm" className="min-h-11" onClick={() => answer('accepted')}>
+              <HeartIcon data-icon="inline-start" /> Принять оффер
+            </Button>
+          )}
+          {reply !== 'declined' && (
+            <Button size="sm" variant="outline" className="min-h-11" onClick={() => answer('declined')}>
+              <XIcon data-icon="inline-start" /> Отказать
+            </Button>
+          )}
+        </div>
       </CardContent>
     </Card>
   )

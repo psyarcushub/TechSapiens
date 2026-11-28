@@ -98,6 +98,13 @@ function FoodMatch() {
           ))}
         </ToggleGroup>
         <p className="text-sm text-muted-foreground">Выбрано: {countLabel(picked.length, ['блюдо', 'блюда', 'блюд'])}</p>
+        {matches[0] && (
+          <p key={picked.join(',')} className="anim-pop rounded-xl bg-secondary p-3 text-sm text-secondary-foreground" aria-live="polite">
+            <span className="font-semibold">Совпадение!</span> {displayName(matches[0].p)}, {matches[0].p.role.toLowerCase()}:{' '}
+            {countLabel(matches[0].common.length, DISH_FORMS)}
+            {matches.length > 1 ? ` и ещё ${countLabel(matches.length - 1, ['человек', 'человека', 'человек'])} ниже` : ''}
+          </p>
+        )}
       </section>
 
       <Recipe picked={picked} matches={matches} />

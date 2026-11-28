@@ -11,6 +11,7 @@ import {
   SendIcon,
   UserPlusIcon,
 } from 'lucide-react'
+import { Toaster, toast } from 'sonner'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
 import { countLabel } from '../../lib/format'
@@ -91,15 +92,22 @@ function Referral() {
     try {
       const done = () => {
         setCopied(true)
+        toast('Скопировано')
+        window.setTimeout(() => setCopied(false), 2000)
+      }
+      const fallback = () => {
+        setCopied(true)
+        toast('Скопировано (понарошку: браузер не дал доступ к буферу)')
         window.setTimeout(() => setCopied(false), 2000)
       }
       if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(`https://${link}`).then(done, done)
+        navigator.clipboard.writeText(`https://${link}`).then(done, fallback)
       } else {
-        done()
+        fallback()
       }
     } catch {
       setCopied(true)
+      toast('Скопировано (понарошку: браузер не дал доступ к буферу)')
     }
   }
 
@@ -119,6 +127,12 @@ function Referral() {
   }
 
   const checkMail = () => {
+    const arr = Array.isArray(invitees) ? invitees : []
+    const s = arr.find((i) => i?.status === 'sent')
+    const j = arr.find((i) => i?.status === 'joined')
+    if (s) toast(`${s.name ?? 'Кто-то'} зарегистрировался по твоей ссылке (понарошку)`)
+    else if (j) toast(`${j.name ?? 'Кто-то'} уже крутит слоты!`)
+    else toast('Все уже здесь. Позови кого-нибудь ещё')
     setInvitees((prev) => {
       const arr = Array.isArray(prev) ? [...prev] : []
       const idx = arr.findIndex((i) => i?.status === 'sent')
@@ -285,6 +299,7 @@ function Referral() {
           )}
         </DialogContent>
       </Dialog>
+      <Toaster position="top-center" />
     </div>
   )
 }

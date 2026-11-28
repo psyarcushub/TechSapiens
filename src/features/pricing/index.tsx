@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BadgeCheckIcon, CheckIcon, CreditCardIcon, ScaleIcon } from 'lucide-react'
+import { Toaster, toast } from 'sonner'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
 import { cn } from '@/lib/utils'
@@ -78,6 +79,7 @@ function Pricing() {
     try {
       setPlan(paying.id)
       setDone(true)
+      toast(`План «${paying.name}» твой. Оплата понарошку, списано 0 ₽`)
     } catch {
       setDone(false)
     }
@@ -121,15 +123,18 @@ function Pricing() {
                   ))}
                 </ul>
               </CardContent>
-              <CardFooter>
+              <CardFooter className="flex flex-col items-stretch gap-1.5">
                 <Button
                   className="w-full"
                   variant={active ? 'outline' : 'default'}
                   disabled={active}
                   onClick={() => startPay(p.id)}
                 >
-                  {active ? 'Уже твой' : 'Оформить'}
+                  {active ? 'Уже твой' : p.id === 'free' ? 'Вернуться на бесплатный' : 'Оформить'}
                 </Button>
+                {!active && p.id !== 'free' && (
+                  <p className="text-center text-xs text-muted-foreground">Демо-оплата без денег</p>
+                )}
               </CardFooter>
             </Card>
           )
@@ -193,6 +198,7 @@ function Pricing() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Toaster position="top-center" />
     </div>
   )
 }

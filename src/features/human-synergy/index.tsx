@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
-import { BotIcon, PuzzleIcon, RotateCcwIcon, SparklesIcon, FlaskConicalIcon, UsersIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { BotIcon, PuzzleIcon, RotateCcwIcon, SendIcon, SparklesIcon, FlaskConicalIcon, UsersIcon } from 'lucide-react'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
+import { askFakeAi } from '../../lib/fake-ai'
 import {
   EMPTY_QUIZ,
   RISK_LABELS,
@@ -22,6 +23,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -198,6 +200,8 @@ function HumanSynergy() {
         </CardContent>
       </Card>
 
+      <AskSynergyAi />
+
       {!ready ? (
         <Card size="sm">
           <CardHeader>
@@ -337,5 +341,85 @@ function HumanSynergy() {
         </>
       )}
     </div>
+  )
+}
+
+const AI_QUESTIONS = ['Кого мне не хватает?', 'С кем я точно поругаюсь?', 'Какой продукт нам запустить?', 'Я стратег?']
+
+const AI_REPLIES = [
+  'Тебе не хватает человека, который скажет «нет» твоей пятой идее за неделю. Ищи тестировщика с опытом в продажах.',
+  'Проанализировал 0 гигабайт твоих переписок: поругаешься с тем, кто пишет «давайте созвонимся» без повестки. Это нормально.',
+  'Запускайте сервис, который находит потерянные носки по фото. Шучу. Но рынок носков огромен, проверьте.',
+  'Синергия 146%. Математика так не работает, но мне нравится ваш настрой.',
+  'Мои нейроны посовещались: тебе нужен дизайнер, который не боится таблиц. Такие существуют, говорят.',
+  'Ты не стратег. Ты человек, который доводит до конца. Это реже и ценнее.',
+  'Совет: встреча на 10 минут с человеком, совсем на тебя не похожим. Самые ценные связи начинаются с «а ты чем вообще занимаешься?».',
+]
+
+function AskSynergyAi() {
+  const [question, setQuestion] = useState('')
+  const [answer, setAnswer] = useLocalState<{ q: string; a: string } | null>('human-synergy:ai', null)
+  const [thinking, setThinking] = useState(false)
+
+  const ask = (q: string) => {
+    const text = q.trim()
+    if (!text || thinking) return
+    setThinking(true)
+    askFakeAi(text, { delayMs: 700, replies: AI_REPLIES })
+      .then((a) => setAnswer({ q: text, a }))
+      .catch(() => setAnswer({ q: text, a: 'Я задумался. Спроси ещё раз чуть позже.' }))
+      .finally(() => {
+        setThinking(false)
+        setQuestion('')
+      })
+  }
+
+  const saved = answer && typeof answer === 'object' && typeof answer.a === 'string' ? answer : null
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <BotIcon className="size-5 text-primary" aria-hidden />
+          Спросить Synergy AI
+        </CardTitle>
+        <CardDescription>Задай вопрос про команду или выбери готовый</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          {AI_QUESTIONS.map((q) => (
+            <Button key={q} size="sm" variant="outline" className="min-h-11" disabled={thinking} onClick={() => ask(q)}>
+              {q}
+            </Button>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <Input
+            className="h-11"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') ask(question)
+            }}
+            placeholder="Свой вопрос"
+            aria-label="Свой вопрос для ИИ"
+          />
+          <Button size="icon-lg" aria-label="Спросить" disabled={!question.trim() || thinking} onClick={() => ask(question)}>
+            <SendIcon />
+          </Button>
+        </div>
+        {thinking && <p className="animate-pulse text-sm text-muted-foreground">ИИ делает умное лицо…</p>}
+        {!thinking && saved && (
+          <div className="anim-pop flex flex-col gap-1 rounded-xl bg-secondary p-3 text-secondary-foreground">
+            <p className="label-caps text-xs">Вопрос: {saved.q}</p>
+            <p className="text-sm">{saved.a}</p>
+          </div>
+        )}
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <SparklesIcon className="size-4 shrink-0" aria-hidden />
+          ИИ понарошку: отвечает заготовленными фразами, нейросети нет
+        </p>
+      </CardContent>
+    </Card>
   )
 }
