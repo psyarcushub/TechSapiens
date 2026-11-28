@@ -1,0 +1,39 @@
+.jobs-reverse-confetti {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 60;
+}
+
+.jobs-reverse-confetti-piece {
+  position: absolute;
+  top: -16px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: jobs-reverse-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.6, 0.4, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes jobs-reverse-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--jobs-reverse-drift, 0px), 105vh, 0) rotate(var(--jobs-reverse-spin, 540deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jobs-reverse-confetti-piece {
+    animation-duration: 0.01ms !important;
+  }
+}
