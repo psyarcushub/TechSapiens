@@ -10,6 +10,7 @@ import { countLabel } from '../../lib/format'
 import { EmptyState, Icon, Section } from '../../ui'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { UnexpectedWeek } from './UnexpectedWeek'
 
 export const feature: FeatureManifest = {
   id: 'home',
@@ -90,6 +91,8 @@ function HomePage() {
       <ProductHero />
 
       <BatteryCta />
+
+      <UnexpectedWeek />
 
       {product.screens.length > 0 && product.problem && (
         <p className="text-[17px] leading-relaxed text-fg">{product.problem}</p>
