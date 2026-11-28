@@ -1,10 +1,15 @@
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BatteryWarningIcon, DicesIcon, GaugeIcon, TreesIcon } from 'lucide-react'
 import type { FeatureManifest } from '../../app/types'
 import { pathFor, useFeatures } from '../../app/features-context'
 import { WidgetGrid } from '../../app/FeatureView'
 import { ProductHero } from '../../app/ProductHero'
 import { product } from '../../lib/product'
+import { useLocalState } from '../../lib/store'
+import { countLabel } from '../../lib/format'
 import { EmptyState, Icon, Section } from '../../ui'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 export const feature: FeatureManifest = {
   id: 'home',
@@ -13,16 +18,78 @@ export const feature: FeatureManifest = {
   kind: 'page',
   order: 0,
   component: HomePage,
+  authors: ['Daniel'],
+}
+
+const BATTERY_MAX = 3
+
+interface Battery {
+  week: string
+  left: number
+}
+
+/** Понедельник текущей недели: батарейка заряжается каждый понедельник. */
+function weekKey(): string {
+  const d = new Date()
+  const day = (d.getDay() + 6) % 7
+  d.setDate(d.getDate() - day)
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+
+function BatteryCta() {
+  const navigate = useNavigate()
+  const week = weekKey()
+  const [battery, setBattery] = useLocalState<Battery>('home:battery', { week, left: BATTERY_MAX })
+  const left =
+    battery?.week === week && typeof battery.left === 'number' ? Math.max(0, Math.min(BATTERY_MAX, battery.left)) : BATTERY_MAX
+  const percent = Math.round((left / BATTERY_MAX) * 100)
+  const BatteryIcon = left === 0 ? BatteryWarningIcon : left === 1 ? BatteryLowIcon : left === 2 ? BatteryMediumIcon : BatteryFullIcon
+
+  const spin = () => {
+    if (left <= 0) {
+      navigate(pathFor('touch-grass'))
+      return
+    }
+    setBattery({ week, left: left - 1 })
+    navigate(pathFor('slot-match'))
+  }
+
+  return (
+    <section className="flex flex-col items-center gap-4 rounded-sheet bg-card p-6 text-center ring-1 ring-border" aria-label="Соцбатарейка и слот">
+      <p className="label-caps text-xs text-muted-foreground">Соцбатарейка</p>
+      <div className="flex items-center gap-3">
+        <BatteryIcon className={cn('size-14', left === 0 ? 'text-muted-foreground' : 'text-primary')} aria-hidden />
+        <span className="text-6xl leading-none font-semibold tabular-nums">{percent}%</span>
+      </div>
+      <div className="flex w-full max-w-xs gap-2" aria-hidden>
+        {Array.from({ length: BATTERY_MAX }, (_, i) => (
+          <span key={i} className={cn('h-3 flex-1 rounded-full', i < left ? 'bg-primary' : 'bg-muted')} />
+        ))}
+      </div>
+      <p className="text-base text-foreground">
+        {left > 0
+          ? `${countLabel(left, ['знакомство', 'знакомства', 'знакомств'])} до понедельника`
+          : 'Заряд кончился. Новые знакомства в понедельник, а пока трава ждёт.'}
+      </p>
+      <Button size="lg" className="w-full max-w-xs" onClick={spin}>
+        {left > 0 ? <DicesIcon data-icon="inline-start" /> : <TreesIcon data-icon="inline-start" />}
+        {left > 0 ? 'Крутить слот' : 'Иди потрогай траву'}
+      </Button>
+    </section>
+  )
 }
 
 function HomePage() {
   const { widgets, pages } = useFeatures()
   const sections = pages.filter((p) => p.id !== 'home')
   const purposeOf = new Map(product.screens.map((s) => [s.id, s.purpose]))
+  const hasAudit = pages.some((p) => p.id === 'ux-audit')
 
   return (
     <div className="flex flex-col gap-7">
       <ProductHero />
+
+      <BatteryCta />
 
       {product.screens.length > 0 && product.problem && (
         <p className="text-[17px] leading-relaxed text-fg">{product.problem}</p>
@@ -39,7 +106,7 @@ function HomePage() {
                 <Link
                   key={page.id}
                   to={pathFor(page.id)}
-                  className="group flex items-center gap-3 rounded-card bg-surface p-4 shadow-card ring-1 ring-line/70 transition-transform duration-150 active:scale-[0.99]"
+                  className="group flex min-h-16 items-center gap-3 rounded-card bg-surface p-4 shadow-card ring-1 ring-line/70 transition-transform duration-150 active:scale-[0.99]"
                 >
                   <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
                     <Icon name={page.icon} size={22} />
@@ -66,6 +133,16 @@ function HomePage() {
           title="Скоро здесь появятся функции"
           text="Сначала Гермес выберет стартап, потом соберёт функции по промптам участников."
         />
+      )}
+
+      {hasAudit && (
+        <Link
+          to={pathFor('ux-audit')}
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 self-center rounded-full px-4 text-sm text-muted-foreground underline-offset-4 hover:underline"
+        >
+          <GaugeIcon className="size-4" aria-hidden />
+          UX-оценка
+        </Link>
       )}
     </div>
   )

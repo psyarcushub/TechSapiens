@@ -1,0 +1,199 @@
+import { useState } from 'react'
+import { CoinsIcon, HandHeartIcon, PlusIcon, ShoppingBagIcon, CheckIcon } from 'lucide-react'
+import type { FeatureManifest } from '../../app/types'
+import { useLocalState } from '../../lib/store'
+import { countLabel } from '../../lib/format'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+
+export const feature: FeatureManifest = {
+  id: 'karma-exchange',
+  title: 'Биржа кармы',
+  short: 'Карма',
+  icon: 'currency_exchange',
+  kind: 'page',
+  order: 150,
+  component: KarmaExchange,
+  authors: [],
+}
+
+interface Offer {
+  id: string
+  who: string
+  text: string
+  price: number
+  mine?: boolean
+}
+
+interface LogItem {
+  id: string
+  text: string
+  delta: number
+}
+
+const KARMA: [string, string, string] = ['карма', 'кармы', 'кармы']
+
+const DEMO_OFFERS: Offer[] = [
+  { id: 'o1', who: 'Нино', text: 'Познакомлю с CTO финтеха', price: 15 },
+  { id: 'o2', who: 'Максим', text: 'Сведу с юристом, который читает договор до конца', price: 20 },
+  { id: 'o3', who: 'Гиорги', text: 'Представлю ангелу из Тбилиси, она любит хинкали и B2B', price: 40 },
+  { id: 'o4', who: 'Аня', text: 'Познакомлю с дизайнером, который не скажет «давайте добавим градиент»', price: 10 },
+  { id: 'o5', who: 'Дэн', text: 'Интро к рекрутеру, который отвечает на сообщения', price: 25 },
+]
+
+const HELP_REWARD = 5
+
+function KarmaExchange() {
+  const [balance, setBalance] = useLocalState<number>('karma-exchange:balance', 100)
+  const [mine, setMine] = useLocalState<Offer[]>('karma-exchange:mine', [])
+  const [bought, setBought] = useLocalState<string[]>('karma-exchange:bought', [])
+  const [log, setLog] = useLocalState<LogItem[]>('karma-exchange:log', [])
+  const [text, setText] = useState('')
+  const [price, setPrice] = useState('15')
+  const [helped, setHelped] = useState('')
+
+  const safeBalance = typeof balance === 'number' && Number.isFinite(balance) ? balance : 100
+  const offers = [...(Array.isArray(mine) ? mine : []), ...DEMO_OFFERS]
+  const boughtList = Array.isArray(bought) ? bought : []
+  const logList = Array.isArray(log) ? log : []
+
+  const addLog = (t: string, delta: number) =>
+    setLog((l) => [{ id: `${Date.now()}-${Math.random()}`, text: t, delta }, ...(Array.isArray(l) ? l : [])].slice(0, 8))
+
+  const buy = (o: Offer) => {
+    if (safeBalance < o.price || boughtList.includes(o.id)) return
+    setBalance(safeBalance - o.price)
+    setBought((b) => [...(Array.isArray(b) ? b : []), o.id])
+    addLog(`Купил: ${o.text}`, -o.price)
+  }
+
+  const publish = () => {
+    const t = text.trim()
+    const p = Math.max(1, Math.min(999, Math.round(Number(price) || 0)))
+    if (!t) return
+    setMine((m) => [{ id: `my-${Date.now()}`, who: 'Ты', text: t, price: p, mine: true }, ...(Array.isArray(m) ? m : [])])
+    setText('')
+    addLog(`Выставил: ${t}`, 0)
+  }
+
+  const markHelped = () => {
+    const name = helped.trim() || 'незнакомцу'
+    setBalance(safeBalance + HELP_REWARD)
+    addLog(`Помог человеку: ${name}`, HELP_REWARD)
+    setHelped('')
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="poster flex flex-col gap-2 rounded-sheet p-6">
+        <p className="label-caps text-xs">Твой баланс</p>
+        <p className="flex items-center gap-2 text-5xl font-semibold">
+          <CoinsIcon className="size-10 text-primary" />
+          {safeBalance}
+        </p>
+        <p className="text-white/85">{countLabel(safeBalance, KARMA)} · демо-валюта без денег</p>
+      </section>
+
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <HandHeartIcon className="size-5 text-primary" />
+            Помог человеку
+          </CardTitle>
+          <CardDescription>Каждая помощь даёт +{HELP_REWARD} кармы. Проверяем на честном слове, понарошку.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <Label htmlFor="karma-helped">Кому помог</Label>
+          <Input id="karma-helped" className="h-11" value={helped} onChange={(e) => setHelped(e.target.value)} placeholder="Например, Нино с питчем" />
+          <Button onClick={markHelped}>
+            <CheckIcon data-icon="inline-start" />
+            Отметить «помог человеку»
+          </Button>
+        </CardContent>
+      </Card>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-2xl leading-tight">Предложения</h2>
+        {offers.map((o) => {
+          const isBought = boughtList.includes(o.id)
+          const cant = safeBalance < o.price
+          return (
+            <Card key={o.id} size="sm">
+              <CardHeader>
+                <p className="label-caps text-xs text-muted-foreground">{o.who}</p>
+                <CardTitle className="text-base">
+                  {o.text} — {countLabel(o.price, KARMA)}
+                </CardTitle>
+                {o.mine && <CardDescription>Твоё предложение. Ждём покупателя, понарошку.</CardDescription>}
+                {!o.mine && (
+                  <CardAction>
+                    <Button
+                      variant={isBought ? 'secondary' : 'default'}
+                      disabled={isBought || cant}
+                      onClick={() => buy(o)}
+                      aria-label={`Купить за ${o.price}`}
+                    >
+                      {isBought ? <CheckIcon data-icon="inline-start" /> : <ShoppingBagIcon data-icon="inline-start" />}
+                      {isBought ? 'Куплено' : o.price}
+                    </Button>
+                  </CardAction>
+                )}
+              </CardHeader>
+              {!o.mine && !isBought && cant && (
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">Не хватает кармы. Помоги кому-нибудь.</p>
+                </CardContent>
+              )}
+              {isBought && (
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">{o.who} уже пишет интро. Это демо, письмо никуда не ушло.</p>
+                </CardContent>
+              )}
+            </Card>
+          )
+        })}
+      </section>
+
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <PlusIcon className="size-5 text-primary" />
+            Выставить своё
+          </CardTitle>
+          <CardDescription>Что ты можешь дать: интро, совет, ревью питча.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <Label htmlFor="karma-offer">Предложение</Label>
+          <Input id="karma-offer" className="h-11" value={text} onChange={(e) => setText(e.target.value)} placeholder="Познакомлю с продактом из Батуми" />
+          <Label htmlFor="karma-price">Цена в карме</Label>
+          <Input id="karma-price" className="h-11" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
+          <Button variant="outline" onClick={publish} disabled={!text.trim()}>
+            Выставить на биржу
+          </Button>
+        </CardContent>
+      </Card>
+
+      {logList.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <p className="label-caps text-xs text-muted-foreground">История</p>
+          {logList.map((l) => (
+            <div key={l.id} className="flex items-center justify-between gap-3 border-b border-border py-2 text-sm">
+              <span className="min-w-0">{l.text}</span>
+              {l.delta !== 0 && (
+                <Badge variant={l.delta > 0 ? 'default' : 'outline'}>
+                  {l.delta > 0 ? '+' : ''}
+                  {l.delta}
+                </Badge>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+
+      <p className="text-center text-xs text-muted-foreground">Демо-валюта без денег. Карму нельзя купить, вывести или обменять на лари.</p>
+    </div>
+  )
+}
