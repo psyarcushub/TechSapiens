@@ -1,0 +1,59 @@
+/* Режим «Hello Kitty»: включается классом home-kitty на корневом элементе (html).
+   Все правила начинаются с этого класса, без него ничего не меняется. */
+
+html.home-kitty {
+  --bg: #fff4f9;
+  --surface: #ffffff;
+  --surface-2: #ffe6f2;
+  --surface-3: #ffd3e8;
+  --fg: #4a1636;
+  --muted: #8a4f71;
+  --subtle: #b07a98;
+  --line: #ffcfe5;
+  --line-strong: #ffaed3;
+
+  --ink: #6b1a4b;
+  --ink-2: #8f2d66;
+
+  --brand: #e8418c;
+  --on-brand: #ffffff;
+  --brand-soft: #ffe1ef;
+  --brand-strong: #b8175f;
+  --brand-line: #ffb3d6;
+
+  --accent: #ff8cc0;
+  --accent-soft: #fff0f7;
+  --accent-strong: #c2307a;
+  --accent-line: #ffcae3;
+
+  --r-sm: 14px;
+  --r-md: 20px;
+  --r-lg: 28px;
+  --r-xl: 36px;
+
+  --font-sans: ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', 'Varela Round', 'Comic Sans MS', system-ui, sans-serif;
+}
+
+html.home-kitty body {
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+html.home-kitty [data-slot='card'] {
+  border-radius: 28px;
+  box-shadow: 0 6px 18px -10px rgba(232, 65, 140, 0.45);
+}
+
+html.home-kitty h2::before {
+  content: '🎀 ';
+}
+
+html.home-kitty h3::after,
+html.home-kitty [data-slot='card-title']::after {
+  content: ' 🐱';
+}
+
+html.home-kitty .home-kitty-preview {
+  background-image: radial-gradient(circle at 12px 12px, rgba(232, 65, 140, 0.12) 3px, transparent 4px);
+  background-size: 24px 24px;
+}

@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { UnexpectedWeek } from './UnexpectedWeek'
 import { NewcomerWidget } from './NewcomerWidget'
 import { NeedCanStarter, TodayStep } from './TodayStep'
+import { KittyMode } from './KittyMode'
 
 export const feature: FeatureManifest = {
   id: 'home',
@@ -94,6 +95,8 @@ function HomePage() {
       <TodayStep />
 
       <NeedCanStarter />
+
+      <KittyMode />
 
       <Accordion type="single" collapsible className="rounded-sheet border border-border px-4">
         <AccordionItem value="more" className="border-none">

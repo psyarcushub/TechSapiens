@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { VouchProfile } from './VouchProfile'
+import { SelfAboutBlock } from './SelfAbout'
 
 export const feature: FeatureManifest = {
   id: 'profile-by-others',
@@ -54,6 +55,8 @@ function ProfileByOthers() {
       <VouchProfile />
 
       {screen && <ScreenBlocks blocks={screen.blocks} screenId={screen.id} />}
+
+      <SelfAboutBlock />
 
       <section className="flex flex-col gap-3">
         <p className="label-caps text-xs text-muted-foreground">Цифровой след</p>

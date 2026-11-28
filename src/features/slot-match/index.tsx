@@ -26,6 +26,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { CANDIDATES, DAY, LIFE_DAYS, ME, demoConnections } from './data'
 import type { Candidate, Connection } from './data'
 
@@ -250,6 +252,8 @@ type Phase = 'idle' | 'armed' | 'throwing' | 'spinning' | 'done'
 function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candidate[]; onResult: (c: Candidate) => void }) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [spins, setSpins] = useLocalState<number>('slot-match:spins', 0)
+  const [noMonkeyRaw, setNoMonkey] = useLocalState<boolean>('slot-match:no-monkey', false)
+  const noMonkey = noMonkeyRaw === true
   const [reels, setReels] = useState<string[]>(['🍒', '🍋', '🔔'])
   const [stopped, setStopped] = useState(0)
 
@@ -295,27 +299,49 @@ function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candid
   return (
     <section className="poster flex flex-col gap-4 rounded-sheet p-5">
       <p className="label-caps text-xs">Шаг 2 · слот-машина</p>
-      <h2 className="text-2xl leading-tight">Обезьянка, какашка, яблоко</h2>
+      <h2 className="text-2xl leading-tight">{noMonkey ? 'Монетка и рычаг' : 'Обезьянка, какашка, яблоко'}</h2>
 
-      <div className="relative h-16 overflow-hidden rounded-xl bg-ink-2">
-        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
-          🐒
-        </span>
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
-          {phase === 'spinning' || phase === 'done' ? '💥' : '🍎'}
-        </span>
-        {phase === 'throwing' && (
-          <motion.span
-            className="absolute top-1/2 text-3xl"
-            initial={{ left: '12%', y: '-50%', rotate: 0 }}
-            animate={{ left: '80%', y: ['-50%', '-120%', '-50%'], rotate: 720 }}
-            transition={{ duration: 1.2, ease: 'easeInOut' }}
-            aria-hidden
-          >
-            💩
-          </motion.span>
-        )}
+      <div className="flex min-h-12 items-center gap-3 rounded-xl bg-ink-2 px-3">
+        <Label htmlFor="slot-match-no-monkey" className="flex flex-1 flex-col items-start gap-0.5 text-on-ink">
+          <span className="text-base font-semibold">Без обезьянки</span>
+          <span className="text-xs font-light opacity-80">
+            {noMonkey ? 'Культурный режим: монетка и рычаг' : 'Сейчас кидается обезьянка'}
+          </span>
+        </Label>
+        <Switch
+          id="slot-match-no-monkey"
+          checked={noMonkey}
+          disabled={busy}
+          onCheckedChange={(v) => {
+            setNoMonkey(v === true)
+            if (phase === 'armed') setPhase('idle')
+          }}
+        />
       </div>
+
+      {noMonkey ? (
+        <LeverStage phase={phase} />
+      ) : (
+        <div className="relative h-16 overflow-hidden rounded-xl bg-ink-2">
+          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
+            🐒
+          </span>
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-4xl" aria-hidden>
+            {phase === 'spinning' || phase === 'done' ? '💥' : '🍎'}
+          </span>
+          {phase === 'throwing' && (
+            <motion.span
+              className="absolute top-1/2 text-3xl"
+              initial={{ left: '12%', y: '-50%', rotate: 0 }}
+              animate={{ left: '80%', y: ['-50%', '-120%', '-50%'], rotate: 720 }}
+              transition={{ duration: 1.2, ease: 'easeInOut' }}
+              aria-hidden
+            >
+              💩
+            </motion.span>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-3 gap-2">
         {shownReels.map((r, i) => (
@@ -345,14 +371,14 @@ function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candid
             disabled={busy}
             onClick={() => setPhase('armed')}
           >
-            💩 Взять
+            {noMonkey ? '🪙 Монетка' : '💩 Взять'}
           </Button>
           <Button
             size="lg"
             disabled={phase !== 'armed'}
             onClick={() => setPhase('throwing')}
           >
-            🍎 Бросить
+            {noMonkey ? '🕹️ Рычаг' : '🍎 Бросить'}
           </Button>
         </div>
       )}
@@ -363,6 +389,44 @@ function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candid
         </p>
       )}
     </section>
+  )
+}
+
+/** Нейтральный запуск: монетка падает в щель, рычаг опускается. */
+function LeverStage({ phase }: { phase: Phase }) {
+  const coinIn = phase === 'armed' || phase === 'throwing'
+  const pulled = phase === 'throwing' || phase === 'spinning'
+  return (
+    <div className="relative flex h-16 items-center justify-between overflow-hidden rounded-xl bg-ink-2 px-4">
+      <div className="relative flex h-12 w-16 items-end justify-center" aria-hidden>
+        <span className="absolute bottom-1 h-1.5 w-10 rounded-full bg-on-ink/40" />
+        <motion.span
+          className="absolute text-3xl"
+          initial={false}
+          animate={coinIn ? { y: 18, opacity: phase === 'throwing' ? 0 : 1, rotateY: 360 } : { y: -6, opacity: 1, rotateY: 0 }}
+          transition={{ duration: 0.6, ease: 'easeInOut' }}
+        >
+          🪙
+        </motion.span>
+      </div>
+      <p className="flex-1 text-center text-sm opacity-80">
+        {phase === 'idle' && 'Опусти монетку'}
+        {phase === 'armed' && 'Монетка внутри, дёргай рычаг'}
+        {phase === 'throwing' && 'Щёлк!'}
+        {phase === 'spinning' && 'Барабаны крутятся…'}
+        {phase === 'done' && 'Готово ✨'}
+      </p>
+      <div className="relative h-14 w-8" aria-hidden>
+        <motion.div
+          className="absolute bottom-1 left-1/2 h-11 w-1.5 origin-bottom -translate-x-1/2 rounded-full bg-on-ink"
+          initial={false}
+          animate={{ rotate: pulled ? 70 : 0 }}
+          transition={{ duration: 0.5, ease: 'easeOut' }}
+        >
+          <span className="absolute -top-2 left-1/2 size-4 -translate-x-1/2 rounded-full bg-primary" />
+        </motion.div>
+      </div>
+    </div>
   )
 }
 
