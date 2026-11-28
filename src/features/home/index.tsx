@@ -11,6 +11,7 @@ import { EmptyState, Icon, Section } from '../../ui'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { UnexpectedWeek } from './UnexpectedWeek'
+import { NewcomerWidget } from './NewcomerWidget'
 
 export const feature: FeatureManifest = {
   id: 'home',
@@ -89,6 +90,8 @@ function HomePage() {
   return (
     <div className="flex flex-col gap-7">
       <ProductHero />
+
+      <NewcomerWidget />
 
       <BatteryCta />
 
