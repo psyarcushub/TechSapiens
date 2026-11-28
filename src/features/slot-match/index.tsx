@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import {
+  BatteryWarningIcon,
   BotIcon,
   CheckIcon,
   ClockIcon,
+  DicesIcon,
   FastForwardIcon,
   HandshakeIcon,
   MessageCircleQuestionIcon,
@@ -18,7 +20,7 @@ import type { FeatureManifest } from '../../app/types'
 import { ScreenBlocks } from '../../app/ScreenBlocks'
 import { product } from '../../lib/product'
 import { useLocalState } from '../../lib/store'
-import { countLabel } from '../../lib/format'
+import { countLabel, formatDate } from '../../lib/format'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -43,30 +45,106 @@ export const feature: FeatureManifest = {
 }
 
 const DAY_FORMS: [string, string, string] = ['день', 'дня', 'дней']
+const BATTERY_MAX = 3
+
+interface Battery {
+  week: string
+  left: number
+}
+
+/** Дата в виде 2026-11-28 по местному времени: лимит одной крутки в день. */
+function dayKey(d: Date): string {
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+
+/** Понедельник текущей недели, тот же ключ, что у соцбатарейки на главной. */
+function weekKey(now: number): string {
+  const d = new Date(now)
+  const day = (d.getDay() + 6) % 7
+  d.setDate(d.getDate() - day)
+  return dayKey(d)
+}
+
+function nextMidnight(now: number): Date {
+  const d = new Date(now)
+  d.setHours(24, 0, 0, 0)
+  return d
+}
+
+function nextMonday(now: number): Date {
+  const d = new Date(now)
+  const day = (d.getDay() + 6) % 7
+  d.setDate(d.getDate() + (7 - day))
+  d.setHours(0, 0, 0, 0)
+  return d
+}
+
+function waitLabel(ms: number): string {
+  const totalMin = Math.max(1, Math.ceil(ms / 60_000))
+  const days = Math.floor(totalMin / (60 * 24))
+  const hours = Math.floor((totalMin % (60 * 24)) / 60)
+  const mins = totalMin % 60
+  const parts: string[] = []
+  if (days > 0) parts.push(countLabel(days, DAY_FORMS))
+  if (hours > 0) parts.push(`${hours} ч`)
+  if (mins > 0 && days === 0) parts.push(`${mins} мин`)
+  return parts.join(' ')
+}
 
 function SlotMatch() {
   const screen = product.screens.find((s) => s.id === 'slot-match')
   const blocks = screen?.blocks ?? []
-  const topBlocks = blocks.filter((b) => b.kind === 'intro' || b.kind === 'chips')
+  const intro = blocks.find((b) => b.kind === 'intro')
+  const chipBlocks = blocks.filter((b) => b.kind === 'chips')
   const restBlocks = blocks.filter((b) => b.kind !== 'intro' && b.kind !== 'chips')
 
   const [negotiated, setNegotiated] = useLocalState<boolean>('slot-match:negotiated', false)
   const [resultId, setResultId] = useLocalState<string>('slot-match:result', '')
+  const [spinRequest, setSpinRequest] = useState(0)
+  const machineRef = useRef<HTMLDivElement>(null)
   const approved = useMemo(() => CANDIDATES.filter((c) => c.approved), [])
   const rejected = useMemo(() => CANDIDATES.filter((c) => !c.approved), [])
   const result = CANDIDATES.find((c) => c.id === resultId && c.approved) ?? null
 
+  // Одна кнопка: если агенты ещё не договорились, договариваются мгновенно, и барабаны сразу крутятся
+  const requestSpin = () => {
+    if (negotiated !== true) setNegotiated(true)
+    setSpinRequest((n) => n + 1)
+    try {
+      machineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    } catch {
+      // прокрутка не обязательна
+    }
+  }
+
   return (
     <div className="flex flex-col gap-8">
-      {topBlocks.length > 0 && <ScreenBlocks blocks={topBlocks} screenId="slot-match" />}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-2xl leading-tight lg:text-3xl">{intro?.title ?? 'Кинь какашку в яблоко'}</h2>
+        <p className="text-base leading-relaxed text-muted-foreground">
+          {intro?.text ?? 'Нажми 💩, потом 🍎. Обезьянка бросит, барабаны закрутятся, и выпадет одно знакомство на сегодня.'}
+        </p>
+        <div>
+          <Button size="lg" onClick={requestSpin}>
+            <DicesIcon data-icon="inline-start" />
+            {intro?.button ?? 'Крутить барабаны'}
+          </Button>
+        </div>
+      </section>
+
+      {chipBlocks.length > 0 && <ScreenBlocks blocks={chipBlocks} screenId="slot-match" />}
 
       <Negotiation done={negotiated} onDone={() => setNegotiated(true)} onRestart={() => setNegotiated(false)} />
 
-      <SlotMachine
-        locked={!negotiated}
-        pool={approved}
-        onResult={(c) => setResultId(c.id)}
-      />
+      <div ref={machineRef}>
+        <SlotMachine
+          locked={negotiated !== true}
+          pool={approved}
+          spinRequest={spinRequest}
+          onRequestSpin={requestSpin}
+          onResult={(c) => setResultId(c.id)}
+        />
+      </div>
 
       {negotiated && result && <AgentNoteCard person={result} />}
 
@@ -249,15 +327,108 @@ function Negotiation({ done, onDone, onRestart }: { done: boolean; onDone: () =>
 
 type Phase = 'idle' | 'armed' | 'throwing' | 'spinning' | 'done'
 
-function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candidate[]; onResult: (c: Candidate) => void }) {
+interface SpinBlock {
+  reason: 'limit' | 'battery'
+  title: string
+  text: string
+}
+
+function SlotMachine({
+  locked,
+  pool,
+  spinRequest,
+  onRequestSpin,
+  onResult,
+}: {
+  locked: boolean
+  pool: Candidate[]
+  spinRequest: number
+  onRequestSpin: () => void
+  onResult: (c: Candidate) => void
+}) {
   const [phase, setPhase] = useState<Phase>('idle')
-  const [spins, setSpins] = useLocalState<number>('slot-match:spins', 0)
+  const [spinsRaw, setSpins] = useLocalState<number>('slot-match:spins', 0)
   const [noMonkeyRaw, setNoMonkey] = useLocalState<boolean>('slot-match:no-monkey', false)
   const noMonkey = noMonkeyRaw === true
   const [reels, setReels] = useState<string[]>(['🍒', '🍋', '🔔'])
   const [stopped, setStopped] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+  const [lastDay, setLastDay] = useLocalState<string>('slot-match:last-day', '')
+  const [battery, setBattery] = useLocalState<Battery>('home:battery', () => ({ week: weekKey(Date.now()), left: BATTERY_MAX }))
+  const [nudge, setNudge] = useState(0)
+  const handledRequest = useRef(0)
 
-  const winner = pool.length > 0 ? pool[spins % pool.length] : null
+  // Битое или странное значение в хранилище не должно ломать барабаны
+  const spins = typeof spinsRaw === 'number' && Number.isFinite(spinsRaw) ? Math.max(0, Math.floor(spinsRaw)) : 0
+  const winner = pool.length > 0 ? (pool[spins % pool.length] ?? pool[0]) : null
+
+  const week = weekKey(now)
+  const batteryLeft =
+    battery?.week === week && typeof battery.left === 'number' && Number.isFinite(battery.left)
+      ? Math.max(0, Math.min(BATTERY_MAX, battery.left))
+      : BATTERY_MAX
+  const today = dayKey(new Date(now))
+  const busy = phase === 'throwing' || phase === 'spinning'
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const block: SpinBlock | null = (() => {
+    if (lastDay === today) {
+      const next = nextMidnight(now)
+      return {
+        reason: 'limit',
+        title: 'Сегодняшняя крутка уже потрачена',
+        text: `Одно знакомство в день, чтобы вы с ним правда поговорили. Следующая попытка завтра в 00:00, через ${waitLabel(next.getTime() - now)}.`,
+      }
+    }
+    if (batteryLeft <= 0) {
+      const next = nextMonday(now)
+      return {
+        reason: 'battery',
+        title: 'Соцбатарейка на нуле',
+        text: `На этой неделе знакомств хватит. Заряд вернётся в понедельник, ${formatDate(next)} в 00:00, через ${waitLabel(next.getTime() - now)}. А пока трава ждёт.`,
+      }
+    }
+    return null
+  })()
+
+  /** Проверка перед стартом: если нельзя, кнопка не молчит, а объясняет почему. */
+  const canStart = (): boolean => {
+    setNow(Date.now())
+    if (busy) return false
+    if (block) {
+      setNudge((n) => n + 1)
+      return false
+    }
+    if (!winner) return false
+    return true
+  }
+
+  const arm = () => {
+    if (canStart()) setPhase('armed')
+  }
+  const throwIt = () => {
+    if (canStart()) setPhase('throwing')
+  }
+
+  // Большая кнопка «Крутить барабаны»: сразу бросок, без промежуточного шага
+  useEffect(() => {
+    if (spinRequest <= handledRequest.current || locked) return
+    handledRequest.current = spinRequest
+    if (canStart()) setPhase('throwing')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spinRequest, locked])
+
+  const resetDemo = () => {
+    setLastDay('')
+    setBattery({ week: weekKey(Date.now()), left: BATTERY_MAX })
+    setNudge(0)
+    setNow(Date.now())
+    if (phase === 'done') setPhase('idle')
+  }
 
   // Обезьянка бросает, потом барабаны
   useEffect(() => {
@@ -267,7 +438,12 @@ function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candid
   }, [phase])
 
   useEffect(() => {
-    if (phase !== 'spinning' || !winner || pool.length === 0) return
+    if (phase !== 'spinning') return
+    if (!winner || pool.length === 0) {
+      // Барабаны пустые: не зависаем в вечной прокрутке
+      setPhase('idle')
+      return
+    }
     setStopped(0)
     let tick = 0
     const spin = window.setInterval(() => {
@@ -281,7 +457,14 @@ function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candid
       setStopped(3)
       setReels([winner.emoji, winner.emoji, winner.emoji])
       setPhase('done')
-      setSpins((n) => n + 1)
+      setSpins((n) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0) + 1)
+      const t = Date.now()
+      setLastDay(dayKey(new Date(t)))
+      setBattery((b) => {
+        const w = weekKey(t)
+        const left = b?.week === w && typeof b.left === 'number' && Number.isFinite(b.left) ? b.left : BATTERY_MAX
+        return { week: w, left: Math.max(0, Math.min(BATTERY_MAX, left) - 1) }
+      })
       onResult(winner)
     }, 1900)
     return () => {
@@ -294,7 +477,6 @@ function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candid
   }, [phase])
 
   const shownReels = reels.map((r, i) => (phase === 'spinning' && stopped > i && winner ? winner.emoji : r))
-  const busy = phase === 'throwing' || phase === 'spinning'
 
   return (
     <section className="poster flex flex-col gap-4 rounded-sheet p-5">
@@ -362,24 +544,55 @@ function SlotMachine({ locked, pool, onResult }: { locked: boolean; pool: Candid
       </p>
 
       {locked ? (
-        <p className="rounded-xl bg-ink-2 p-3 text-sm">Сначала пусть агенты договорятся: барабаны пустые, пока никто никого не одобрил.</p>
+        <div className="flex flex-col gap-3 rounded-xl bg-ink-2 p-3">
+          <p className="text-sm">Агенты ещё не договорились, барабаны пустые. Нажмите, и они договорятся за секунду, а барабаны сразу закрутятся.</p>
+          <Button size="lg" onClick={onRequestSpin}>
+            <DicesIcon data-icon="inline-start" />
+            Крутить барабан
+          </Button>
+        </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            size="lg"
-            variant={phase === 'armed' ? 'secondary' : 'default'}
-            disabled={busy}
-            onClick={() => setPhase('armed')}
-          >
-            {noMonkey ? '🪙 Монетка' : '💩 Взять'}
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Button size="lg" variant={phase === 'armed' ? 'secondary' : 'default'} disabled={busy} onClick={arm}>
+              {noMonkey ? '🪙 Монетка' : '💩 Взять'}
+            </Button>
+            <Button size="lg" disabled={busy} onClick={throwIt}>
+              {noMonkey ? '🕹️ Рычаг' : '🍎 Бросить'}
+            </Button>
+          </div>
+          <Button size="lg" variant="outline" disabled={busy} onClick={throwIt}>
+            <DicesIcon data-icon="inline-start" />
+            {busy ? 'Барабаны крутятся…' : 'Крутить барабан одной кнопкой'}
           </Button>
-          <Button
-            size="lg"
-            disabled={phase !== 'armed'}
-            onClick={() => setPhase('throwing')}
+          <p className="text-xs opacity-80">
+            Соцбатарейка: {countLabel(batteryLeft, ['знакомство', 'знакомства', 'знакомств'])} до понедельника · одна крутка в день
+          </p>
+        </div>
+      )}
+
+      {block && !busy && (
+        <div
+          key={nudge}
+          role="status"
+          className={cn('flex flex-col gap-2 rounded-xl border border-primary bg-ink-2 p-3', nudge > 0 && 'anim-pop')}
+        >
+          <p className="flex items-center gap-2 text-base font-semibold">
+            {block.reason === 'battery' ? (
+              <BatteryWarningIcon className="size-5 shrink-0 text-primary" />
+            ) : (
+              <ClockIcon className="size-5 shrink-0 text-primary" />
+            )}
+            {block.title}
+          </p>
+          <p className="text-sm">{block.text}</p>
+          <button
+            type="button"
+            onClick={resetDemo}
+            className="min-h-11 self-start text-xs underline underline-offset-4 opacity-70 hover:opacity-100"
           >
-            {noMonkey ? '🕹️ Рычаг' : '🍎 Бросить'}
-          </Button>
+            сбросить демо-лимит
+          </button>
         </div>
       )}
 

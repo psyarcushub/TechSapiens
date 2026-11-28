@@ -45,7 +45,7 @@ function weekKey(): string {
 function BatteryCta() {
   const navigate = useNavigate()
   const week = weekKey()
-  const [battery, setBattery] = useLocalState<Battery>('home:battery', { week, left: BATTERY_MAX })
+  const [battery] = useLocalState<Battery>('home:battery', { week, left: BATTERY_MAX })
   const left =
     battery?.week === week && typeof battery.left === 'number' ? Math.max(0, Math.min(BATTERY_MAX, battery.left)) : BATTERY_MAX
   const percent = Math.round((left / BATTERY_MAX) * 100)
@@ -56,7 +56,7 @@ function BatteryCta() {
       navigate(pathFor('touch-grass'))
       return
     }
-    setBattery({ week, left: left - 1 })
+    // Заряд списывает сама слот-машина, когда выпадает человек: так он не тратится дважды
     navigate(pathFor('slot-match'))
   }
 
