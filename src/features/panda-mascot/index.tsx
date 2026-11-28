@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Toaster, toast } from 'sonner'
 import { MusicIcon, SparklesIcon } from 'lucide-react'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
@@ -91,7 +92,12 @@ function PandaMascot() {
   }
 
   const callNow = () => {
-    if (!enabled) setEnabled(true)
+    if (!enabled) {
+      setEnabled(true)
+      toast('Панда вернулась с бамбуком и уже играет в правом нижнем углу', { toasterId: 'panda-mascot' })
+    } else {
+      toast('Панда выглянула в правом нижнем углу. Нажми на неё, и она поклонится', { toasterId: 'panda-mascot' })
+    }
     appear()
   }
 
@@ -131,6 +137,7 @@ function PandaMascot() {
 
   return (
     <div className="flex flex-col gap-3">
+      <Toaster id="panda-mascot" position="top-center" />
       <div className="flex items-center gap-3">
         <div className="size-20 shrink-0 rounded-xl bg-secondary p-1">
           <PandaSvg />
@@ -147,7 +154,14 @@ function PandaMascot() {
         <Label htmlFor="panda-mascot-switch" className="text-sm">
           Показывать панду
         </Label>
-        <Switch id="panda-mascot-switch" checked={enabled} onCheckedChange={(v) => setEnabled(v === true)} />
+        <Switch
+          id="panda-mascot-switch"
+          checked={enabled}
+          onCheckedChange={(v) => {
+            setEnabled(v === true)
+            toast(v === true ? 'Панда снова с нами' : 'Панда ушла есть бамбук', { toasterId: 'panda-mascot' })
+          }}
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

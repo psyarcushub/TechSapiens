@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router'
+import { Toaster } from 'sonner'
 import { BatteryFullIcon, BatteryLowIcon, BatteryMediumIcon, BatteryWarningIcon, DicesIcon, GaugeIcon, TreesIcon } from 'lucide-react'
 import type { FeatureManifest } from '../../app/types'
 import { pathFor, useFeatures } from '../../app/features-context'
@@ -93,6 +94,7 @@ function HomePage() {
 
   return (
     <div className="flex flex-col gap-7">
+      <Toaster id="home" position="top-center" />
       <HomeHero />
 
       <PeopleShowcase />

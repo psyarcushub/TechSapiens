@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Toaster, toast } from 'sonner'
 import {
   AwardIcon,
   BellRingIcon,
@@ -9,7 +10,9 @@ import {
   MegaphoneIcon,
   PenLineIcon,
   ShieldCheckIcon,
+  Trash2Icon,
   TrendingUpIcon,
+  UserPlusIcon,
 } from 'lucide-react'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
@@ -20,6 +23,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -89,10 +93,26 @@ function initials(name: string) {
     .slice(0, 2)
 }
 
+function say(text: string) {
+  toast(text, { toasterId: 'reviewers' })
+}
+
+function cleanCustom(list: unknown): Waiting[] {
+  if (!Array.isArray(list)) return []
+  return list.filter(
+    (w): w is Waiting =>
+      !!w && typeof w === 'object' && typeof (w as Waiting).id === 'string' && typeof (w as Waiting).name === 'string',
+  )
+}
+
 function Reviewers() {
   const [reviews, setReviews] = useLocalState<Record<string, SavedReview>>('reviewers:reviews', {})
   const [karma, setKarma] = useLocalState<number>('reviewers:karma', 0)
   const [, setExchangeBalance] = useLocalState<number>('karma-exchange:balance', 100)
+  const [customRaw, setCustom] = useLocalState<Waiting[]>('reviewers:custom', [])
+  const custom = cleanCustom(customRaw)
+  const [newName, setNewName] = useState('')
+  const [newProject, setNewProject] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [tags, setTags] = useState<string[]>([])
@@ -100,14 +120,15 @@ function Reviewers() {
   const [lastWorked, setLastWorked] = useState<string | null>(null)
 
   const saved = reviews && typeof reviews === 'object' ? reviews : {}
-  const doneIds = Object.keys(saved)
+  const all: Waiting[] = [...custom, ...WAITING]
+  const doneIds = Object.keys(saved).filter((id) => all.some((w) => w.id === id))
   const count = doneIds.length
   const safeKarma = typeof karma === 'number' && Number.isFinite(karma) ? karma : 0
-  const pending = WAITING.filter((w) => !saved[w.id])
+  const pending = all.filter((w) => !saved[w.id])
   const longest = [...pending].sort((a, b) => b.days - a.days)[0]
   const vasya = pending.find((w) => w.id === 'vasya')
   const duckTarget = vasya ?? longest
-  const current = WAITING.find((w) => w.id === openId)
+  const current = all.find((w) => w.id === openId)
 
   // серия: сколько дней подряд (по сегодня или вчера) были отзывы
   const days = new Set(Object.values(saved).map((r) => dayKey(r?.at ?? 0)))
@@ -143,6 +164,42 @@ function Reviewers() {
       return
     }
     setOpenId(null)
+    say(`Отзыв о человеке ${current.name} сохранён, +${KARMA_PER_REVIEW} кармы`)
+  }
+
+  const addColleague = () => {
+    const name = newName.trim().slice(0, 40)
+    if (name.length < 2) {
+      say('Впиши имя коллеги, хотя бы две буквы')
+      return
+    }
+    if (all.some((w) => w.name.toLowerCase() === name.toLowerCase())) {
+      say(`${name} уже в списке`)
+      return
+    }
+    const project = newProject.trim().slice(0, 80) || 'делали что-то вместе'
+    setCustom((prev) => [{ id: `c${Date.now()}`, name, role: 'Коллега', project, days: 0 }, ...cleanCustom(prev)])
+    setNewName('')
+    setNewProject('')
+    say(`${name} добавлен(а): теперь можно написать отзыв`)
+  }
+
+  const removeReview = (w: Waiting) => {
+    setReviews((r) => {
+      const next = { ...(r && typeof r === 'object' ? r : {}) }
+      delete next[w.id]
+      return next
+    })
+    setKarma((k) => Math.max(0, (typeof k === 'number' && Number.isFinite(k) ? k : 0) - KARMA_PER_REVIEW))
+    setExchangeBalance((b) => Math.max(0, (typeof b === 'number' && Number.isFinite(b) ? b : 100) - KARMA_PER_REVIEW))
+    if (lastWorked === w.name) setLastWorked(null)
+    say(`Отзыв о человеке ${w.name} удалён, карма вернулась на биржу`)
+  }
+
+  const removeColleague = (w: Waiting) => {
+    if (saved[w.id]) removeReview(w)
+    setCustom((prev) => cleanCustom(prev).filter((x) => x.id !== w.id))
+    say(`${w.name} убран(а) из списка`)
   }
 
   const badges = [
@@ -152,6 +209,7 @@ function Reviewers() {
 
   return (
     <div className="flex flex-col gap-6">
+      <Toaster id="reviewers" position="top-center" />
       <section className="poster flex flex-col gap-4 rounded-xl p-5">
         <HeroSvg />
         <p className="label-caps text-xs">Хвалители</p>
@@ -231,8 +289,44 @@ function Reviewers() {
 
       <section className="flex flex-col gap-3">
         <p className="label-caps text-sm text-muted-foreground">Ждут твоего отзыва</p>
-        {WAITING.map((w) => {
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserPlusIcon className="size-5 text-primary" />
+              Добавить коллегу
+            </CardTitle>
+            <CardDescription>С кем было общее дело, но его нет в списке. Хранится в этом браузере.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="reviewers-new-name">Имя</Label>
+              <Input
+                id="reviewers-new-name"
+                value={newName}
+                maxLength={40}
+                placeholder="Например: Дато Кобахидзе"
+                onChange={(e) => setNewName(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="reviewers-new-project">Что делали вместе</Label>
+              <Input
+                id="reviewers-new-project"
+                value={newProject}
+                maxLength={80}
+                placeholder="Например: чинили оплату в ночь перед демо"
+                onChange={(e) => setNewProject(e.target.value)}
+              />
+            </div>
+            <Button className="min-h-11 self-start" onClick={addColleague}>
+              <UserPlusIcon data-icon="inline-start" />
+              Добавить
+            </Button>
+          </CardContent>
+        </Card>
+        {all.map((w) => {
           const done = saved[w.id]
+          const isCustom = custom.some((c) => c.id === w.id)
           return (
             <Card key={w.id} size="sm">
               <CardHeader>
@@ -258,10 +352,30 @@ function Reviewers() {
                   )}
                 </CardAction>
               </CardHeader>
-              <CardContent>
+              <CardContent className="flex flex-col gap-2">
                 <p className="text-sm text-muted-foreground">
-                  {done ? `«${done.text}»` : `Вы ${w.project}. Ждёт ${countLabel(w.days, DAYS)}.`}
+                  {done
+                    ? `«${done.text}»`
+                    : w.days > 0
+                      ? `Вы ${w.project}. Ждёт ${countLabel(w.days, DAYS)}.`
+                      : `Вы ${w.project}. Добавлен(а) сегодня.`}
                 </p>
+                {(done || isCustom) && (
+                  <div className="flex flex-wrap gap-2">
+                    {done && (
+                      <Button size="sm" variant="ghost" className="min-h-11" onClick={() => removeReview(w)}>
+                        <Trash2Icon data-icon="inline-start" />
+                        Удалить отзыв
+                      </Button>
+                    )}
+                    {isCustom && (
+                      <Button size="sm" variant="ghost" className="min-h-11" onClick={() => removeColleague(w)}>
+                        <Trash2Icon data-icon="inline-start" />
+                        Убрать из списка
+                      </Button>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
           )
@@ -281,7 +395,7 @@ function Reviewers() {
         </CardHeader>
         <CardContent>
           <ul className="flex flex-col divide-y divide-border">
-            {WAITING.filter((w) => saved[w.id]).map((w) => (
+            {all.filter((w) => saved[w.id]).map((w) => (
               <li key={w.id} className="flex items-start gap-2 py-2 text-sm">
                 <MegaphoneIcon className="mt-0.5 size-4 shrink-0 text-primary" />
                 <span>

@@ -68,7 +68,7 @@ export function PeopleShowcase() {
         {SHOWCASE.map((p) => (
           <Link
             key={p.id}
-            to="/f/network"
+            to={`/f/network?p=${p.id}`}
             className="flex w-60 shrink-0 snap-start flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-transform active:scale-[0.98]"
             aria-label={`${p.name}: открыть в сети`}
           >

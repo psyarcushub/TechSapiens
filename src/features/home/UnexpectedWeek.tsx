@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { ArrowRightIcon, BotIcon, GiftIcon, HandshakeIcon, PuzzleIcon, TimerIcon } from 'lucide-react'
 import { useLocalState } from '../../lib/store'
 import { createRandom } from '../../data'
@@ -63,9 +64,15 @@ export function UnexpectedWeek() {
   }, [fresh, week]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const reveal = () => {
-    if (fresh) return
+    if (fresh) {
+      toast('Обезьянка ещё тасует людей недели, нажми через секунду', { toasterId: 'home' })
+      return
+    }
     const id = s.picks[s.revealed]
-    if (!id) return
+    if (!id) {
+      toast('Знакомства недели кончились. Новые в понедельник', { toasterId: 'home' })
+      return
+    }
     setState({ ...s, revealed: s.revealed + 1, history: s.history.includes(id) ? s.history : [...s.history, id] })
   }
 
@@ -128,7 +135,7 @@ export function UnexpectedWeek() {
       ))}
 
       {left > 0 ? (
-        <Button size="lg" onClick={reveal} disabled={fresh}>
+        <Button size="lg" onClick={reveal}>
           <GiftIcon data-icon="inline-start" />
           {shown.length === 0 ? 'Открыть знакомство недели' : 'Ещё одно, последнее на неделе'}
         </Button>

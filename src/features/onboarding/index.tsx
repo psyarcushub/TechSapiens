@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import useEmblaCarousel from 'embla-carousel-react'
+import { Toaster, toast } from 'sonner'
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, DicesIcon, RotateCcwIcon, SendIcon } from 'lucide-react'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
@@ -100,7 +101,23 @@ function Onboarding() {
     }
   }, [emblaApi, setRaw])
 
-  const go = useCallback((i: number) => emblaApi?.scrollTo(i), [emblaApi])
+  // Если карусель не завелась, листаем без неё: кнопки «Дальше» и точки не молчат
+  const go = useCallback(
+    (i: number) => {
+      const target = Math.max(0, Math.min(SLIDES.length - 1, i))
+      try {
+        if (emblaApi) {
+          emblaApi.scrollTo(target)
+          return
+        }
+      } catch {
+        // идём запасным путём
+      }
+      setCurrent(target)
+      setRaw((prev) => ({ ...clean(prev), step: target }))
+    },
+    [emblaApi, setRaw],
+  )
 
   const toggle = (field: 'needs' | 'cans', chip: string) => {
     setRaw((prev) => {
@@ -111,8 +128,14 @@ function Onboarding() {
   }
 
   const invite = () => {
+    const now = clean(raw)
+    if (now.needs.length === 0 || now.cans.length === 0) {
+      toast('Сначала выбери хотя бы по одному чипу в «Мне нужно» и «Я могу»', { toasterId: 'onboarding' })
+      return
+    }
     setRaw((prev) => ({ ...clean(prev), invited: true, done: true }))
     setDone(true)
+    toast('Приглашения улетели понарошку: настоящих писем нет', { toasterId: 'onboarding' })
   }
 
   const restart = () => {
@@ -122,7 +145,12 @@ function Onboarding() {
   }
 
   if (s.invited) {
-    return <InvitesSent needs={s.needs} cans={s.cans} onRestart={restart} />
+    return (
+      <>
+        <Toaster id="onboarding" position="top-center" />
+        <InvitesSent needs={s.needs} cans={s.cans} onRestart={restart} />
+      </>
+    )
   }
 
   const last = current === SLIDES.length - 1
@@ -130,6 +158,7 @@ function Onboarding() {
 
   return (
     <div className="flex flex-col gap-4">
+      <Toaster id="onboarding" position="top-center" />
       <div className="flex items-center gap-3">
         <Progress value={((current + 1) / SLIDES.length) * 100} className="flex-1" />
         <span className="label-caps text-xs text-muted-foreground tabular-nums">
@@ -178,7 +207,7 @@ function Onboarding() {
 
       {last ? (
         <div className="flex flex-col gap-2">
-          <Button size="lg" onClick={invite} disabled={!canInvite}>
+          <Button size="lg" onClick={invite} aria-disabled={!canInvite} className={cn(!canInvite && 'opacity-60')}>
             <SendIcon data-icon="inline-start" />
             Позвать 3 коллег написать обо мне
           </Button>

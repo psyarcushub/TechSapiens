@@ -1,4 +1,5 @@
 import { BotIcon, CalendarIcon, CodeIcon, FolderKanbanIcon, MessageSquareTextIcon, ShieldCheckIcon } from 'lucide-react'
+import { Toaster, toast } from 'sonner'
 import type { FeatureManifest } from '../../app/types'
 import { ScreenBlocks } from '../../app/ScreenBlocks'
 import { product } from '../../lib/product'
@@ -10,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { VouchProfile } from './VouchProfile'
 import { SelfAboutBlock } from './SelfAbout'
+import { AskReview, PBO_TOASTER } from './AskReview'
 
 export const feature: FeatureManifest = {
   id: 'profile-by-others',
@@ -52,7 +54,10 @@ function ProfileByOthers() {
 
   return (
     <div className="flex flex-col gap-8">
+      <Toaster id={PBO_TOASTER} position="top-center" />
       <VouchProfile />
+
+      <AskReview />
 
       {screen && <ScreenBlocks blocks={screen.blocks} screenId={screen.id} />}
 
@@ -76,7 +81,12 @@ function ProfileByOthers() {
                 <Switch
                   id={`pbo-${s.id}`}
                   checked={!!perms?.[s.id]}
-                  onCheckedChange={(v) => setPerms((p) => ({ ...DEFAULT_PERMS, ...p, [s.id]: v === true }))}
+                  onCheckedChange={(v) => {
+                    setPerms((p) => ({ ...DEFAULT_PERMS, ...p, [s.id]: v === true }))
+                    toast(v === true ? `Агент заглянет в «${s.label}» понарошку` : `«${s.label}» закрыто для агента`, {
+                      toasterId: PBO_TOASTER,
+                    })
+                  }}
                   aria-label={s.label}
                 />
               </div>

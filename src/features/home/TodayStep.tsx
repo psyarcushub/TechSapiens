@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { CheckIcon, DicesIcon, PencilLineIcon, SparklesIcon, TimerIcon } from 'lucide-react'
 import { useLocalState } from '../../lib/store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -156,7 +157,10 @@ export function NeedCanStarter() {
             <button
               key={p.need}
               type="button"
-              onClick={() => setNc({ ...p })}
+              onClick={() => {
+                setNc({ ...p })
+                toast('Заготовка выбрана: слот будет искать людей под неё', { toasterId: 'home' })
+              }}
               className={cn(
                 'flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-4 py-2 text-left text-sm transition-colors',
                 active ? 'border-primary bg-secondary text-secondary-foreground' : 'border-border bg-background',

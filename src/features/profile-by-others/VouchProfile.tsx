@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import {
   HandshakeIcon,
   LockIcon,
@@ -8,6 +9,7 @@ import {
   SendIcon,
   ShieldCheckIcon,
   ThumbsUpIcon,
+  Trash2Icon,
   UserXIcon,
 } from 'lucide-react'
 import { useLocalState } from '../../lib/store'
@@ -24,6 +26,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { DEMO_REVIEWS, MAX_LEN, SCANNERS, SKILLS, type Review } from './data'
 
 const PEOPLE_FORMS: [string, string, string] = ['человек', 'человека', 'человек']
+
+function say(text: string) {
+  toast(text, { toasterId: 'profile-by-others' })
+}
 
 /** Что ответят о тебе соседи после скана (понарошку). */
 const PARTNER_ANSWERS = [
@@ -137,6 +143,7 @@ export function VouchProfile() {
     setText('')
     setAgain(true)
     setQrOpen(false)
+    say('Скан понарошку прошёл: напиши, в чём человек тебе помог')
   }
 
   const submit = () => {
@@ -154,6 +161,12 @@ export function VouchProfile() {
     setSent(partner)
     setPartner(null)
     setText('')
+    say('Отзывы обменялись понарошку, в этом браузере')
+  }
+
+  const removeGiven = (id: string) => {
+    setGiven((g) => cleanReviews(g).filter((x) => x.id !== id))
+    say('Твой отзыв о человеке удалён')
   }
 
   return (
@@ -323,21 +336,46 @@ export function VouchProfile() {
           <div className="flex flex-col gap-2 rounded-xl bg-muted p-3">
             <p className="label-caps text-xs text-muted-foreground">Ты поручился за других</p>
             {given.map((g) => (
-              <p key={g.id} className="text-sm">
-                <span className="font-semibold">{g.author}:</span> «{g.text}» {g.again ? '· снова да' : '· подумал бы'}
-              </p>
+              <div key={g.id} className="flex items-start gap-2">
+                <p className="min-w-0 flex-1 text-sm break-words">
+                  <span className="font-semibold">{g.author}:</span> «{g.text}» {g.again ? '· снова да' : '· подумал бы'}
+                </p>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-11 shrink-0"
+                  onClick={() => removeGiven(g.id)}
+                  aria-label={`Удалить отзыв о человеке: ${g.author}`}
+                >
+                  <Trash2Icon />
+                </Button>
+              </div>
             ))}
           </div>
         )}
 
         <div className="flex flex-wrap gap-2">
           {reviews.length > 0 ? (
-            <Button variant="outline" size="sm" onClick={() => setReviews([])}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setReviews([])
+                say('Так выглядит профиль без отзывов. Демо-отзывы можно вернуть')
+              }}
+            >
               <UserXIcon data-icon="inline-start" />
               Показать пустой профиль
             </Button>
           ) : (
-            <Button variant="outline" size="sm" onClick={() => setReviews(DEMO_REVIEWS)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setReviews(DEMO_REVIEWS)
+                say('Демо-отзывы вернулись')
+              }}
+            >
               <RotateCcwIcon data-icon="inline-start" />
               Вернуть демо-отзывы
             </Button>

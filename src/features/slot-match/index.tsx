@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import { Toaster, toast } from 'sonner'
 import {
   BatteryWarningIcon,
   BotIcon,
@@ -12,6 +13,7 @@ import {
   MessageCircleQuestionIcon,
   PlayIcon,
   RotateCcwIcon,
+  SendIcon,
   SparklesIcon,
   SnowflakeIcon,
   UserPlusIcon,
@@ -51,6 +53,11 @@ const COINS_START = 3
 const COINS_KEY = 'slot-match:coins'
 const COIN_FORMS: [string, string, string] = ['монетка', 'монетки', 'монеток']
 const CONNECTIONS_ANCHOR = 'slot-match-connections'
+const TOASTER = 'slot-match'
+
+function say(text: string) {
+  toast(text, { toasterId: TOASTER })
+}
 
 /** Монетки из хранилища: битое значение считаем стартовым запасом, отрицательных не бывает. */
 function safeCoins(raw: unknown): number {
@@ -175,6 +182,7 @@ function SlotMatch() {
 
   return (
     <div className="flex flex-col gap-8">
+      <Toaster id={TOASTER} position="top-center" />
       <section className="flex flex-col gap-3">
         <h2 className="text-2xl leading-tight lg:text-3xl">{intro?.title ?? 'Кинь какашку в яблоко'}</h2>
         <p className="text-base leading-relaxed text-muted-foreground">
@@ -196,6 +204,7 @@ function SlotMatch() {
         <SlotMachine
           locked={negotiated !== true}
           pool={approved}
+          lastResult={result}
           spinRequest={spinRequest}
           onRequestSpin={requestSpin}
           onResult={(c) => setResultId(c.id)}
@@ -392,12 +401,14 @@ interface SpinBlock {
 function SlotMachine({
   locked,
   pool,
+  lastResult,
   spinRequest,
   onRequestSpin,
   onResult,
 }: {
   locked: boolean
   pool: Candidate[]
+  lastResult: Candidate | null
   spinRequest: number
   onRequestSpin: () => void
   onResult: (c: Candidate) => void
@@ -406,7 +417,10 @@ function SlotMachine({
   const [spinsRaw, setSpins] = useLocalState<number>('slot-match:spins', 0)
   const [noMonkeyRaw, setNoMonkey] = useLocalState<boolean>('slot-match:no-monkey', false)
   const noMonkey = noMonkeyRaw === true
-  const [reels, setReels] = useState<string[]>(['🍒', '🍋', '🔔'])
+  // После перезагрузки барабаны показывают последнее выпадение, а не случайные фрукты
+  const [reels, setReels] = useState<string[]>(() =>
+    lastResult ? [lastResult.emoji, lastResult.emoji, lastResult.emoji] : ['🍒', '🍋', '🔔'],
+  )
   const [stopped, setStopped] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const [lastDay, setLastDay] = useLocalState<string>('slot-match:last-day', '')
@@ -461,9 +475,13 @@ function SlotMachine({
     if (busy) return false
     if (block) {
       setNudge((n) => n + 1)
+      say(block.reason === 'battery' ? 'Соцбатарейка на нуле: новые знакомства в понедельник' : 'Сегодняшняя крутка уже потрачена, следующая завтра')
       return false
     }
-    if (!winner) return false
+    if (!winner) {
+      say('В барабанах пусто: агенты никого не одобрили')
+      return false
+    }
     return true
   }
 
@@ -476,6 +494,7 @@ function SlotMachine({
     if (noMonkey) {
       if (coins <= 0) {
         setNoCoinsHint((n) => n + 1)
+        say('Кошелёк пуст: монетку дают за «Сделали что-то вместе» в «Моих связях». Обезьянка кидается бесплатно')
         return
       }
       setCoins((n) => Math.max(0, safeCoins(n) - 1))
@@ -510,6 +529,7 @@ function SlotMachine({
     setNudge(0)
     setNow(Date.now())
     if (phase === 'done') setPhase('idle')
+    say('Демо-лимит сброшен: можно крутить ещё раз')
   }
 
   // Обезьянка бросает, потом барабаны
@@ -732,6 +752,12 @@ function SlotMachine({
           Выпало: <span className="font-semibold">{winner.name}</span>, {winner.role}
         </p>
       )}
+
+      {phase !== 'done' && !busy && lastResult && lastDay === today && (
+        <p className="text-base">
+          Сегодня уже выпало: <span className="font-semibold">{lastResult.name}</span>, {lastResult.role}. Записка агента ниже.
+        </p>
+      )}
     </section>
   )
 }
@@ -783,8 +809,20 @@ function LeverStage({ phase, coins, drop }: { phase: Phase; coins: number; drop:
 /* ---------- 2. Записка агента ---------- */
 
 function AgentNoteCard({ person }: { person: Candidate }) {
+  const [messaged, setMessaged] = useLocalState<string[]>('slot-match:messaged', [])
+  const sent = Array.isArray(messaged) && messaged.includes(person.id)
   const note = person.note
   if (!note) return null
+  const write = () => {
+    setMessaged((prev) => {
+      const list = Array.isArray(prev) ? prev : []
+      return list.includes(person.id) ? list : [...list, person.id]
+    })
+    say(`Один смысл улетел к ${person.name} понарошку. Настоящих сообщений нет`)
+  }
+  const later = () => {
+    say('Уточка напомнит про 10 минут вечером. Понарошку: уведомлений пока нет')
+  }
   const points = [
     { Icon: SparklesIcon, title: 'Зачем вам говорить', text: note.why },
     { Icon: MessageCircleQuestionIcon, title: 'О чём спросить', text: note.ask },
@@ -821,6 +859,16 @@ function AgentNoteCard({ person }: { person: Candidate }) {
             </li>
           ))}
         </ol>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button variant={sent ? 'secondary' : 'default'} className="min-h-11" onClick={write}>
+            {sent ? <CheckIcon data-icon="inline-start" /> : <SendIcon data-icon="inline-start" />}
+            {sent ? 'Смысл отправлен' : 'Написать один смысл'}
+          </Button>
+          <Button variant="outline" className="min-h-11" onClick={later}>
+            <ClockIcon data-icon="inline-start" />
+            Напомнить позже
+          </Button>
+        </div>
         <p className="text-xs text-muted-foreground">Записку написал ИИ понарошку: заготовленные ответы</p>
       </CardContent>
     </Card>
@@ -896,6 +944,7 @@ function Connections({ newPerson }: { newPerson: Candidate | null }) {
     // Дело вместе — это и есть заработок: +1 монетка для слот-машины
     setCoins((n) => safeCoins(n) + 1)
     setEarned(id)
+    say('Связь продлена на 30 дней, +1 🪙 в кошелёк')
   }
 
   const add = (p: Candidate) => {
@@ -904,6 +953,7 @@ function Connections({ newPerson }: { newPerson: Candidate | null }) {
       const rest = arr.filter((c) => c.id !== p.id)
       return [{ id: p.id, name: p.name, role: p.role, emoji: p.emoji, expiresAt: now + LIFE_DAYS * DAY, deeds: 0 }, ...rest]
     })
+    say(`${p.name} теперь в связях на 30 дней`)
   }
 
   const hasNew = newPerson ? safe.some((c) => c.id === newPerson.id && c.expiresAt > now) : true
@@ -988,7 +1038,14 @@ function Connections({ newPerson }: { newPerson: Candidate | null }) {
       })}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" className="min-h-11" onClick={() => setShift((s) => (typeof s === 'number' ? s : 0) + 1)}>
+        <Button
+          variant="ghost"
+          className="min-h-11"
+          onClick={() => {
+            setShift((s) => (typeof s === 'number' ? s : 0) + 1)
+            say('Машина времени: +1 день понарошку')
+          }}
+        >
           <PlayIcon data-icon="inline-start" />
           Промотать день
         </Button>
