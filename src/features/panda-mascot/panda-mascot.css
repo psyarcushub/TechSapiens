@@ -1,0 +1,93 @@
+.panda-mascot-pop {
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1), opacity 400ms ease;
+  transform: translateX(130%);
+  opacity: 0;
+}
+.panda-mascot-pop-in {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.panda-mascot-body {
+  transform-origin: 50% 95%;
+  animation: panda-mascot-sway 2.4s ease-in-out infinite;
+}
+.panda-mascot-bow {
+  animation: panda-mascot-bow 900ms ease-in-out both;
+}
+
+.panda-mascot-note {
+  animation: panda-mascot-note 2.4s linear infinite;
+  opacity: 0;
+}
+.panda-mascot-note-2 {
+  animation-delay: 0.8s;
+}
+.panda-mascot-note-3 {
+  animation-delay: 1.6s;
+}
+
+.panda-mascot-cheeks {
+  transform-origin: 70% 62%;
+  animation: panda-mascot-puff 1.2s ease-in-out infinite;
+}
+
+@keyframes panda-mascot-sway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes panda-mascot-bow {
+  0% {
+    transform: rotate(0deg);
+  }
+  45% {
+    transform: rotate(18deg) translateY(6px);
+  }
+  70% {
+    transform: rotate(18deg) translateY(6px);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes panda-mascot-note {
+  0% {
+    transform: translate(0, 0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(28px, -46px) scale(1.1) rotate(15deg);
+    opacity: 0;
+  }
+}
+
+@keyframes panda-mascot-puff {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panda-mascot-body,
+  .panda-mascot-note,
+  .panda-mascot-cheeks {
+    animation: none;
+  }
+  .panda-mascot-note {
+    opacity: 1;
+  }
+}
