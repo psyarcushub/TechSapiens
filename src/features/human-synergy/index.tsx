@@ -87,6 +87,7 @@ function HumanSynergy() {
 
   return (
     <div className="flex flex-col gap-6">
+      <StepTitle n={1} caps="Зачем это нужно" title="Команда из недостающих кусочков" />
       <section className="poster flex flex-col gap-3 rounded-xl p-6">
         <p className="label-caps text-xs">Connect less. Create more.</p>
         <h2 className="text-3xl leading-tight">Ищем не похожих, а недостающих</h2>
@@ -95,6 +96,7 @@ function HumanSynergy() {
         </p>
       </section>
 
+      <StepTitle n={2} caps="Ввод данных" title="Пять вопросов о тебе" />
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -200,8 +202,7 @@ function HumanSynergy() {
         </CardContent>
       </Card>
 
-      <AskSynergyAi />
-
+      <StepTitle n={3} caps="Ответ «ИИ» на заготовках" title="Что сказал Synergy AI" fake />
       {!ready ? (
         <Card size="sm">
           <CardHeader>
@@ -234,7 +235,6 @@ function HumanSynergy() {
           </CardContent>
         </Card>
       ) : (
-        <>
           <Card className="ring-2 ring-primary">
             <CardHeader>
               <p className="label-caps text-xs text-primary">Команда мечты</p>
@@ -301,7 +301,16 @@ function HumanSynergy() {
               <FakeAiNote />
             </CardContent>
           </Card>
+      )}
 
+      <AskSynergyAi />
+
+      <StepTitle n={4} caps="Следующий шаг" title="Кому написать первым" />
+      {!ready ? (
+        <p className="text-sm text-muted-foreground">
+          Ответь на все 5 вопросов выше, и здесь появятся люди, которые тебя дополняют. Им можно написать уже сегодня.
+        </p>
+      ) : (
           <section className="flex flex-col gap-3">
             <h3 className="flex items-center gap-2 text-2xl">
               <UsersIcon className="size-5 text-primary" aria-hidden />
@@ -338,8 +347,24 @@ function HumanSynergy() {
               Все люди вымышленные, совпадения с вашим бывшим кофаундером случайны.
             </p>
           </section>
-        </>
       )}
+    </div>
+  )
+}
+
+function StepTitle({ n, caps, title, fake }: { n: number; caps: string; title: string; fake?: boolean }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="label-caps text-xs text-muted-foreground">{caps}</p>
+        <h2 className="flex flex-wrap items-center gap-2 text-2xl leading-tight lg:text-3xl">
+          {title}
+          {fake && <Badge variant="outline">понарошку</Badge>}
+        </h2>
+      </div>
     </div>
   )
 }

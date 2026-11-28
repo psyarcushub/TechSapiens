@@ -86,6 +86,17 @@ function UxAudit() {
   const avg = all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0
   const allDone = all.length > 0 && all.every((v) => v >= 10)
   const logList = Array.isArray(log) ? log : []
+  // Важность проблемы: чем ниже средняя оценка метрики, тем она важнее.
+  const metricAvg = METRICS.map((_, i) => {
+    const vals = screens.map((s) => scoreOf(s.id)[i] ?? 0)
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 10
+  })
+  const rowAvg = (id: string) => {
+    const r = scoreOf(id)
+    return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 10
+  }
+  const screensByImportance = [...screens].sort((a, b) => rowAvg(a.id) - rowAvg(b.id))
+  const weakLeft = all.filter((v) => v < 10).length
 
   const personas = useMemo(
     () =>
@@ -102,6 +113,7 @@ function UxAudit() {
       }),
     [],
   )
+  const personasByImportance = [...personas].sort((a, b) => (metricAvg[a.metric] ?? 10) - (metricAvg[b.metric] ?? 10))
 
   const iterate = () => {
     try {
@@ -151,6 +163,85 @@ function UxAudit() {
 
   return (
     <div className="flex flex-col gap-6">
+      <StepTitle
+        n={1}
+        caps="Цель аудита"
+        title="Довести каждый экран до 10 из 10"
+        text="50 вымышленных людей из ЦА оценивают все экраны по 10 метрикам. Ищем, где больнее всего, чиним и смотрим итог."
+      />
+
+      <StepTitle
+        n={2}
+        caps="Найденные проблемы"
+        title="Сначала самое важное"
+        text="Экраны и жалобы отсортированы по важности: выше те, где оценки ниже."
+      />
+      <section className="flex flex-col gap-3">
+        <h3 className="text-xl leading-tight">Оценки по экранам</h3>
+        <p className="text-sm text-muted-foreground">Шкала 0–10. Таблицу можно листать вбок.</p>
+        <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+          <table className="w-full min-w-[720px] border-collapse text-sm">
+            <thead>
+              <tr className="bg-muted">
+                <th className="sticky left-0 bg-muted p-2 text-left font-semibold">Экран</th>
+                {METRICS.map((m) => (
+                  <th key={m.name} className="p-2 text-center text-xs font-semibold">{m.name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {screensByImportance.map((s) => {
+                const row = scoreOf(s.id)
+                return (
+                  <tr key={s.id} className="border-t border-border">
+                    <th scope="row" className="sticky left-0 max-w-32 bg-card p-2 text-left font-semibold">{s.title}</th>
+                    {row.map((v, i) => (
+                      <td key={i} className="p-1 text-center">
+                        <span
+                          className={cn(
+                            'inline-flex size-8 items-center justify-center rounded-full tabular-nums',
+                            v >= 10 ? 'bg-primary text-primary-foreground' : v >= 7 ? 'bg-secondary text-secondary-foreground' : 'bg-muted text-foreground',
+                          )}
+                        >
+                          {v}
+                        </span>
+                      </td>
+                    ))}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h3 className="flex items-center gap-2 text-xl leading-tight">
+          <UsersIcon className="size-6 text-primary" />
+          50 тестировщиков
+        </h3>
+        <p className="text-sm text-muted-foreground">Вымышленные персоны из ЦА: фаундеры, продакты, рекрутеры, разработчики и дизайнеры.</p>
+        <ScrollArea className="h-80 rounded-xl ring-1 ring-border">
+          <ul className="grid gap-2 p-3 sm:grid-cols-2">
+            {personasByImportance.map((p) => (
+              <li key={p.id} className="flex flex-col gap-1 rounded-xl bg-muted p-3">
+                <span className="text-sm font-semibold">
+                  {p.name}, {p.role}, {p.age}
+                </span>
+                <span className="text-sm">«{p.pain}»</span>
+                <Badge variant="outline" className="self-start">{METRICS[p.metric]?.name}</Badge>
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
+      </section>
+
+      <StepTitle
+        n={3}
+        caps="Исправления"
+        title="Чиним по три слабые метрики за раз"
+        text="Каждая итерация поднимает самые низкие оценки на каждом экране и пишет, что именно поправили."
+      />
       <section className="poster flex flex-col gap-3 rounded-sheet p-6">
         <p className="label-caps text-xs">50 человек из ЦА · оценки понарошку</p>
         <p className="text-5xl font-semibold">{avg.toFixed(1)}<span className="text-2xl text-white/70"> / 10</span></p>
@@ -185,6 +276,29 @@ function UxAudit() {
         </Alert>
       )}
 
+      {logList.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <p className="label-caps text-xs text-muted-foreground">Лог улучшений</p>
+          <ScrollArea className="h-56 rounded-xl ring-1 ring-border">
+            <ul className="flex flex-col divide-y divide-border p-3 text-sm">
+              {logList.map((l) => (
+                <li key={l.id} className="py-2">{l.text}</li>
+              ))}
+            </ul>
+          </ScrollArea>
+        </section>
+      )}
+
+      <StepTitle
+        n={4}
+        caps="Итог"
+        title={allDone ? 'Все экраны на 10 из 10' : `Сейчас ${avg.toFixed(1)} из 10`}
+        text={
+          allDone
+            ? 'Аудит закрыт. Оценки понарошку, но порядок блоков теперь как в жизни.'
+            : `Ещё ${countLabel(weakLeft, ['оценка', 'оценки', 'оценок'])} ниже 10. Жми «Итерация» в шаге 3.`
+        }
+      />
       {allDone && (
         <Card className={cn('border-primary text-center', celebrate && 'anim-pop')}>
           <CardHeader>
@@ -201,79 +315,21 @@ function UxAudit() {
           </CardContent>
         </Card>
       )}
+    </div>
+  )
+}
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl leading-tight">Оценки по экранам</h2>
-        <p className="text-sm text-muted-foreground">Шкала 0–10. Таблицу можно листать вбок.</p>
-        <div className="overflow-x-auto rounded-xl ring-1 ring-border">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
-            <thead>
-              <tr className="bg-muted">
-                <th className="sticky left-0 bg-muted p-2 text-left font-semibold">Экран</th>
-                {METRICS.map((m) => (
-                  <th key={m.name} className="p-2 text-center text-xs font-semibold">{m.name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {screens.map((s) => {
-                const row = scoreOf(s.id)
-                return (
-                  <tr key={s.id} className="border-t border-border">
-                    <th scope="row" className="sticky left-0 max-w-32 bg-card p-2 text-left font-semibold">{s.title}</th>
-                    {row.map((v, i) => (
-                      <td key={i} className="p-1 text-center">
-                        <span
-                          className={cn(
-                            'inline-flex size-8 items-center justify-center rounded-full tabular-nums',
-                            v >= 10 ? 'bg-primary text-primary-foreground' : v >= 7 ? 'bg-secondary text-secondary-foreground' : 'bg-muted text-foreground',
-                          )}
-                        >
-                          {v}
-                        </span>
-                      </td>
-                    ))}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {logList.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <p className="label-caps text-xs text-muted-foreground">Лог улучшений</p>
-          <ScrollArea className="h-56 rounded-xl ring-1 ring-border">
-            <ul className="flex flex-col divide-y divide-border p-3 text-sm">
-              {logList.map((l) => (
-                <li key={l.id} className="py-2">{l.text}</li>
-              ))}
-            </ul>
-          </ScrollArea>
-        </section>
-      )}
-
-      <section className="flex flex-col gap-3">
-        <h2 className="flex items-center gap-2 text-2xl leading-tight">
-          <UsersIcon className="size-6 text-primary" />
-          50 тестировщиков
-        </h2>
-        <p className="text-sm text-muted-foreground">Вымышленные персоны из ЦА: фаундеры, продакты, рекрутеры, разработчики и дизайнеры.</p>
-        <ScrollArea className="h-80 rounded-xl ring-1 ring-border">
-          <ul className="grid gap-2 p-3 sm:grid-cols-2">
-            {personas.map((p) => (
-              <li key={p.id} className="flex flex-col gap-1 rounded-xl bg-muted p-3">
-                <span className="text-sm font-semibold">
-                  {p.name}, {p.role}, {p.age}
-                </span>
-                <span className="text-sm">«{p.pain}»</span>
-                <Badge variant="outline" className="self-start">{METRICS[p.metric]?.name}</Badge>
-              </li>
-            ))}
-          </ul>
-        </ScrollArea>
-      </section>
+function StepTitle({ n, caps, title, text }: { n: number; caps: string; title: string; text: string }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="label-caps text-xs text-muted-foreground">{caps}</p>
+        <h2 className="text-2xl leading-tight lg:text-3xl">{title}</h2>
+        <p className="text-sm text-muted-foreground">{text}</p>
+      </div>
     </div>
   )
 }

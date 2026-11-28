@@ -1,4 +1,5 @@
-import { CakeSliceIcon, ChefHatIcon, RotateCcwIcon, UtensilsIcon } from 'lucide-react'
+import { CakeSliceIcon, ChefHatIcon, RotateCcwIcon, SoupIcon, UtensilsIcon } from 'lucide-react'
+import { Toaster, toast } from 'sonner'
 import type { FeatureManifest } from '../../app/types'
 import { useLocalState } from '../../lib/store'
 import { countLabel } from '../../lib/format'
@@ -63,7 +64,7 @@ function FoodMatch() {
   return (
     <div className="flex flex-col gap-8">
       <section className="poster flex flex-col gap-3 rounded-sheet p-5">
-        <p className="label-caps text-xs">Кулинарный нетворкинг</p>
+        <p className="label-caps text-xs">Кулинарный нетворкинг · вопрос дня</p>
         <h2 className="text-3xl leading-tight">Скажи, что ты ешь, и мы скажем, с кем тебе работать</h2>
         <p className="text-base opacity-80">
           Полезную связь надо готовить по правильному рецепту. Отметь любимые блюда — подберём людей с тем же вкусом.
@@ -74,7 +75,7 @@ function FoodMatch() {
       <section className="flex flex-col gap-3">
         <div className="flex items-end justify-between gap-2">
           <div>
-            <p className="label-caps text-xs text-primary">Шаг 1</p>
+            <p className="label-caps text-xs text-primary">Шаг 1 · выбор</p>
             <h2 className="text-2xl lg:text-4xl">Что ты любишь</h2>
           </div>
           {picked.length > 0 && (
@@ -107,10 +108,113 @@ function FoodMatch() {
         )}
       </section>
 
-      <Recipe picked={picked} matches={matches} />
+      <section className="flex flex-col gap-3">
+        <div>
+          <p className="label-caps text-xs text-primary">Шаг 2 · совпадения</p>
+          <h2 className="text-2xl lg:text-4xl">С кем у тебя один вкус</h2>
+        </div>
+        <Recipe picked={picked} matches={matches} />
+        <ProjectMenu cuisine={cuisine} onCuisine={(c) => setCuisine(c)} picked={picked} />
+      </section>
 
-      <ProjectMenu cuisine={cuisine} onCuisine={(c) => setCuisine(c)} picked={picked} />
+      <LunchOffer matches={matches} />
+      <Toaster position="top-center" />
     </div>
+  )
+}
+
+/* ---------- Предложение пообедать ---------- */
+
+const LUNCH_SLOTS = ['Сегодня 13:00', 'Сегодня 14:30', 'Завтра 13:00']
+
+function LunchOffer({ matches }: { matches: { p: FoodPerson; common: string[] }[] }) {
+  const [invitedRaw, setInvited] = useLocalState<Record<string, string>>('food-match:lunch', {})
+  const [slotRaw, setSlot] = useLocalState<string>('food-match:lunch-slot', LUNCH_SLOTS[0] ?? '')
+  const invited = invitedRaw && typeof invitedRaw === 'object' ? invitedRaw : {}
+  const slot = LUNCH_SLOTS.includes(slotRaw) ? slotRaw : (LUNCH_SLOTS[0] ?? '')
+  const top = matches[0]
+
+  const invite = (p: FoodPerson, dishName: string) => {
+    setInvited((prev) => ({ ...(prev && typeof prev === 'object' ? prev : {}), [p.id]: slot }))
+    toast(`${displayName(p)} позван на ${dishName.toLowerCase()} · ${slot}. Приглашение понарошку, аппетит настоящий`)
+  }
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div>
+        <p className="label-caps text-xs text-primary">Шаг 3 · обед</p>
+        <h2 className="text-2xl lg:text-4xl">Предложи пообедать</h2>
+        <p className="text-sm text-muted-foreground">Общее блюдо — лучший первый шаг на 10 минут. Остальные 50 минут жуёте молча, это нормально.</p>
+      </div>
+      {!top ? (
+        <Card className="text-center">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-center gap-2">
+              <SoupIcon className="size-5 text-primary" />
+              Обедать пока не с кем
+            </CardTitle>
+            <CardDescription>Отметь блюда в шаге 1, и здесь появится человек, которого можно позвать на обед.</CardDescription>
+          </CardHeader>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-xl">
+              <SoupIcon className="size-5 text-primary" />
+              {displayName(top.p)}
+            </CardTitle>
+            <CardDescription>
+              {top.p.role} · {countLabel(top.common.length, DISH_FORMS)}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p className="rounded-xl bg-muted p-3 text-sm">
+              «Привет! Мы оба любим {(dishById(top.common[0] ?? '')?.name ?? 'вкусное').toLowerCase()}. Говорят, ты можешь{' '}
+              {top.p.can}. Пойдём на обед?»
+            </p>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              value={slot}
+              onValueChange={(v) => v && setSlot(v)}
+              className="flex w-full flex-wrap justify-start gap-2"
+            >
+              {LUNCH_SLOTS.map((s) => (
+                <ToggleGroupItem key={s} value={s} className="min-h-11 rounded-full px-3">
+                  {s}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            {invited[top.p.id] ? (
+              <Badge className="h-9 self-start px-3 text-sm">Обед назначен: {invited[top.p.id]}</Badge>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button size="lg" onClick={() => invite(top.p, dishById(top.common[0] ?? '')?.name ?? 'обед')}>
+                <UtensilsIcon data-icon="inline-start" />
+                {invited[top.p.id] ? 'Позвать ещё раз' : 'Позвать на обед'}
+              </Button>
+            </div>
+            {matches.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {matches.slice(1).map(({ p, common }) => (
+                  <Button
+                    key={p.id}
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11"
+                    onClick={() => invite(p, dishById(common[0] ?? '')?.name ?? 'обед')}
+                  >
+                    {invited[p.id] ? '✓ ' : ''}
+                    {displayName(p)}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">Приглашение понарошку: никто ничего не получит, но уточка напомнит про обед.</p>
+          </CardContent>
+        </Card>
+      )}
+    </section>
   )
 }
 
@@ -145,7 +249,7 @@ function Recipe({ picked, matches }: { picked: string[]; matches: { p: FoodPerso
   return (
     <Card className="anim-pop">
       <CardHeader>
-        <p className="label-caps text-xs text-primary">Шаг 2 · рецепт</p>
+        <p className="label-caps text-xs text-primary">Совпадения · рецепт</p>
         <CardTitle className="flex items-center gap-2 text-xl">
           <CakeSliceIcon className="size-5 text-primary" />
           Пирог хорошего контакта
@@ -222,8 +326,8 @@ function ProjectMenu({ cuisine, onCuisine, picked }: { cuisine: CuisineId; onCui
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <p className="label-caps text-xs text-primary">Шаг 3</p>
-        <h2 className="text-2xl lg:text-4xl">Меню проекта</h2>
+        <p className="label-caps text-xs text-primary">Совпадения · команда по кухне</p>
+        <h3 className="text-xl lg:text-2xl">Меню проекта</h3>
         <p className="text-sm text-muted-foreground">
           Успешный проект — это меню из блюд одной кухни. Выбери кухню, и мы соберём команду, где каждый приносит своё блюдо.
         </p>

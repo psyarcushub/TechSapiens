@@ -113,25 +113,82 @@ function JobsReverse() {
   const screen = product.screens.find((s) => s.id === 'jobs-reverse')
   const blocks = screen?.blocks ?? []
   const introBlocks = blocks.filter((b) => b.kind === 'intro')
-  const restBlocks = blocks.filter((b) => b.kind !== 'intro')
+  const canBlocks = blocks.filter((b) => b.kind === 'upload')
+  const companyBlocks = blocks.filter((b) => b.kind === 'cards')
+  const actionBlocks = blocks.filter((b) => b.kind !== 'intro' && b.kind !== 'upload' && b.kind !== 'cards')
 
   const [rawTerms, setRawTerms] = useLocalState<Terms>('jobs-reverse:terms', DEFAULT_TERMS)
   const terms = cleanTerms(rawTerms)
   const update = (patch: Partial<Terms>) => setRawTerms((prev) => cleanTerms({ ...cleanTerms(prev), ...patch }))
   const strict = strictness(terms)
   const verdicts = useMemo(() => COMPANIES.map((c) => decide(c, terms, strict)), [terms, strict])
+  const swipe = useSwipeArena(verdicts)
 
   return (
     <div className="flex flex-col gap-8">
-      {introBlocks.length > 0 && <ScreenBlocks blocks={introBlocks} screenId="jobs-reverse" />}
+      <section className="flex flex-col gap-4">
+        <StepHeading n={1} caps="Что это значит" title="Работа наоборот: не ты ищешь, тебя ищут" />
+        {introBlocks.length > 0 && <ScreenBlocks blocks={introBlocks} screenId="jobs-reverse" />}
+        <ReverseExplainer />
+      </section>
 
-      <TermsBuilder terms={terms} update={update} strict={strict} />
+      <section className="flex flex-col gap-4">
+        <StepHeading n={2} caps="Что я могу" title="Твои условия и ты сам, без резюме" />
+        <TermsBuilder terms={terms} update={update} strict={strict} />
+        {canBlocks.length > 0 && <ScreenBlocks blocks={canBlocks} screenId="jobs-reverse" />}
+      </section>
 
-      <SwipeArena terms={terms} verdicts={verdicts} />
+      <section className="flex flex-col gap-4">
+        <StepHeading n={3} caps="Найденные компании" title="Кто готов на твои условия" />
+        <SwipeArena terms={terms} s={swipe} />
+        {companyBlocks.length > 0 && <ScreenBlocks blocks={companyBlocks} screenId="jobs-reverse" />}
+      </section>
 
-      {restBlocks.length > 0 && <ScreenBlocks blocks={restBlocks} screenId="jobs-reverse" />}
+      <section className="flex flex-col gap-4">
+        <StepHeading n={4} caps="Действие" title="Ответь на оффер или иди на общее собеседование" />
+        <OffersAction terms={terms} s={swipe} />
+        {actionBlocks.length > 0 && <ScreenBlocks blocks={actionBlocks} screenId="jobs-reverse" />}
+      </section>
       <Toaster position="top-center" />
     </div>
+  )
+}
+
+function StepHeading({ n, caps, title }: { n: number; caps: string; title: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="label-caps text-xs text-muted-foreground">{caps}</p>
+        <h2 className="text-2xl leading-tight lg:text-4xl">{title}</h2>
+      </div>
+    </div>
+  )
+}
+
+const EXPLAIN_POINTS = [
+  { t: 'Ты не откликаешься', d: 'Ты один раз пишешь свои условия: деньги, формат, часы и капризы вроде «без созвонов до 11».' },
+  { t: 'Компании свайпают тебя', d: 'Вправо — «берём», влево — «не тянем». Робота-фильтра нет, отказ всегда с объяснением.' },
+  { t: 'Оффер на твоих условиях', d: 'Каждый мэтч присылает готовый оффер. Тебе остаётся принять, отказать или поторговаться.' },
+]
+
+function ReverseExplainer() {
+  return (
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-3">
+        {EXPLAIN_POINTS.map((p, i) => (
+          <div key={p.t} className="flex gap-3">
+            <span className="mt-0.5 font-semibold text-primary">{i + 1}.</span>
+            <div>
+              <p className="font-semibold">{p.t}</p>
+              <p className="text-sm text-muted-foreground">{p.d}</p>
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -273,7 +330,9 @@ function CandidateCard({ terms }: { terms: Terms }) {
 
 type Phase = 'idle' | 'show' | 'swipe' | 'done'
 
-function SwipeArena({ terms, verdicts }: { terms: Terms; verdicts: Verdict[] }) {
+type SwipeState = ReturnType<typeof useSwipeArena>
+
+function useSwipeArena(verdicts: Verdict[]) {
   const [savedRaw, setSaved] = useLocalState<{ id: string; yes: boolean }[]>('jobs-reverse:results', [])
   const restore = (): Verdict[] => {
     const arr = Array.isArray(savedRaw) ? savedRaw : []
@@ -339,6 +398,11 @@ function SwipeArena({ terms, verdicts }: { terms: Terms; verdicts: Verdict[] }) 
   const yesCount = results.filter((r) => r.yes).length
   const matches = results.filter((r) => r.yes)
   const lastMatch = matches[matches.length - 1]
+  return { phase, index, results, burst, snapshot, current, start, skip, yesCount, matches, lastMatch }
+}
+
+function SwipeArena({ terms, s }: { terms: Terms; s: SwipeState }) {
+  const { phase, index, results, burst, snapshot, current, start, skip, yesCount } = s
   const dir = current?.yes ? 1 : -1
 
   return (
@@ -346,7 +410,7 @@ function SwipeArena({ terms, verdicts }: { terms: Terms; verdicts: Verdict[] }) 
       {burst > 0 && <Confetti key={burst} />}
       <div className="flex flex-col gap-1">
         <p className="label-caps text-xs text-muted-foreground">Тиндер наоборот</p>
-        <h2 className="text-2xl lg:text-4xl">Компании свайпают тебя</h2>
+        <h3 className="text-xl lg:text-2xl">Компании свайпают тебя</h3>
         <p className="text-muted-foreground">Влево — «не тянем», вправо — «берём». На каждый мэтч компания присылает оффер на твоих условиях.</p>
       </div>
 
@@ -419,7 +483,7 @@ function SwipeArena({ terms, verdicts }: { terms: Terms; verdicts: Verdict[] }) 
                 ? 'Никто не потянул. Возможно, мир ещё не готов к созвонам после 11.'
                 : yesCount === snapshot.length
                   ? 'Все согласны! Может, ты продешевил?'
-                  : 'Свайпы закончились. Офферы ниже.'}
+                  : 'Свайпы закончились. Офферы ниже, в шаге 4.'}
             </p>
           </div>
         )}
@@ -447,15 +511,6 @@ function SwipeArena({ terms, verdicts }: { terms: Terms; verdicts: Verdict[] }) 
         </div>
       )}
 
-      {matches.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <p className="label-caps text-xs text-muted-foreground">Офферы на твоих условиях</p>
-          {[...matches].reverse().map((m) => (
-            <OfferCard key={m.company.id} company={m.company} terms={terms} fresh={m === lastMatch && phase !== 'done'} />
-          ))}
-        </div>
-      )}
-
       <Card size="sm">
         <CardContent className="flex flex-col gap-3">
           <p className="text-lg">
@@ -471,6 +526,29 @@ function SwipeArena({ terms, verdicts }: { terms: Terms; verdicts: Verdict[] }) 
         </CardContent>
       </Card>
     </section>
+  )
+}
+
+function OffersAction({ terms, s }: { terms: Terms; s: SwipeState }) {
+  const { matches, lastMatch, phase } = s
+  if (matches.length === 0) {
+    return (
+      <Card size="sm">
+        <CardContent>
+          <p className="text-sm text-muted-foreground">
+            Офферов пока нет. Отдай карточку на свайп в шаге 3, и здесь появятся предложения на твоих условиях.
+          </p>
+        </CardContent>
+      </Card>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="label-caps text-xs text-muted-foreground">Офферы на твоих условиях</p>
+      {[...matches].reverse().map((m) => (
+        <OfferCard key={m.company.id} company={m.company} terms={terms} fresh={m === lastMatch && phase !== 'done'} />
+      ))}
+    </div>
   )
 }
 

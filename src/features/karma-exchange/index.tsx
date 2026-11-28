@@ -110,114 +110,151 @@ function KarmaExchange() {
     toast(`+${HELP_REWARD} кармы за помощь`)
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      <section className="poster flex flex-col gap-2 rounded-sheet p-6">
-        <p className="label-caps text-xs">Твой баланс</p>
-        <p className="flex items-center gap-2 text-5xl font-semibold">
-          <CoinsIcon className="size-10 text-primary" />
-          {safeBalance}
-        </p>
-        <p className="text-white/85">{countLabel(safeBalance, KARMA)} · демо-валюта без денег</p>
-      </section>
+  const myOffers = offers.filter((o) => o.mine)
+  const marketOffers = offers.filter((o) => !o.mine)
 
-      <Card size="sm">
+  const renderOffer = (o: Offer) => {
+    const isBought = boughtList.includes(o.id)
+    const cant = safeBalance < o.price
+    return (
+      <Card key={o.id} size="sm">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <HandHeartIcon className="size-5 text-primary" />
-            Помог человеку
+          <p className="label-caps text-xs text-muted-foreground">{o.who}</p>
+          <CardTitle className="text-base">
+            {o.text} — {countLabel(o.price, KARMA)}
           </CardTitle>
-          <CardDescription>Каждая помощь даёт +{HELP_REWARD} кармы. Проверяем на честном слове, понарошку.</CardDescription>
+          {o.mine && (
+            <CardDescription>
+              {sold.includes(o.id) ? 'Продано! Карма уже на балансе.' : 'Твоё предложение. Ждём покупателя, понарошку.'}
+            </CardDescription>
+          )}
+          {!o.mine && (
+            <CardAction>
+              <Button
+                variant={isBought ? 'secondary' : cant ? 'outline' : 'default'}
+                disabled={isBought}
+                onClick={() => buy(o)}
+                aria-label={`Купить за ${o.price}`}
+              >
+                {isBought ? <CheckIcon data-icon="inline-start" /> : <ShoppingBagIcon data-icon="inline-start" />}
+                {isBought ? 'Куплено' : o.price}
+              </Button>
+            </CardAction>
+          )}
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          <Label htmlFor="karma-helped">Кому помог</Label>
-          <Input id="karma-helped" className="h-11" value={helped} onChange={(e) => setHelped(e.target.value)} placeholder="Например, Нино с питчем" />
-          <Button onClick={markHelped}>
-            <CheckIcon data-icon="inline-start" />
-            Отметить «помог человеку»
-          </Button>
-        </CardContent>
+        {o.mine && !sold.includes(o.id) && (
+          <CardContent className="flex flex-wrap gap-2">
+            <Button size="sm" className="min-h-11" onClick={() => sell(o)}>
+              <CoinsIcon data-icon="inline-start" /> Найти покупателя
+            </Button>
+            <Button size="sm" variant="ghost" className="min-h-11" onClick={() => withdraw(o)}>
+              Снять
+            </Button>
+          </CardContent>
+        )}
+        {!o.mine && !isBought && cant && (
+          <CardContent>
+            <p className="text-sm text-muted-foreground">Не хватает кармы. Помоги кому-нибудь.</p>
+          </CardContent>
+        )}
+        {isBought && (
+          <CardContent>
+            <p className="text-sm text-muted-foreground">{o.who} уже пишет интро. Это демо, письмо никуда не ушло.</p>
+          </CardContent>
+        )}
       </Card>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <section className="flex flex-col gap-3">
+        <StepHeading n={1} caps="Что такое карма" title="Карма — валюта помощи" />
+        <Card size="sm">
+          <CardContent className="flex flex-col gap-2 text-sm">
+            <p>
+              Помог человеку — получил карму. Нужно знакомство — потратил карму. Деньги здесь не ходят: карму нельзя купить,
+              только заработать делом.
+            </p>
+            <ul className="flex flex-col gap-1 text-muted-foreground">
+              <li>• +{HELP_REWARD} за каждую помощь</li>
+              <li>• + цена своего предложения, когда его купят</li>
+              <li>• − цена чужого интро, когда покупаешь</li>
+            </ul>
+          </CardContent>
+        </Card>
+      </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-2xl leading-tight">Предложения</h2>
-        {offers.map((o) => {
-          const isBought = boughtList.includes(o.id)
-          const cant = safeBalance < o.price
-          return (
-            <Card key={o.id} size="sm">
-              <CardHeader>
-                <p className="label-caps text-xs text-muted-foreground">{o.who}</p>
-                <CardTitle className="text-base">
-                  {o.text} — {countLabel(o.price, KARMA)}
-                </CardTitle>
-                {o.mine && (
-                  <CardDescription>
-                    {sold.includes(o.id) ? 'Продано! Карма уже на балансе.' : 'Твоё предложение. Ждём покупателя, понарошку.'}
-                  </CardDescription>
-                )}
-                {!o.mine && (
-                  <CardAction>
-                    <Button
-                      variant={isBought ? 'secondary' : cant ? 'outline' : 'default'}
-                      disabled={isBought}
-                      onClick={() => buy(o)}
-                      aria-label={`Купить за ${o.price}`}
-                    >
-                      {isBought ? <CheckIcon data-icon="inline-start" /> : <ShoppingBagIcon data-icon="inline-start" />}
-                      {isBought ? 'Куплено' : o.price}
-                    </Button>
-                  </CardAction>
-                )}
-              </CardHeader>
-              {o.mine && !sold.includes(o.id) && (
-                <CardContent className="flex flex-wrap gap-2">
-                  <Button size="sm" className="min-h-11" onClick={() => sell(o)}>
-                    <CoinsIcon data-icon="inline-start" /> Найти покупателя
-                  </Button>
-                  <Button size="sm" variant="ghost" className="min-h-11" onClick={() => withdraw(o)}>
-                    Снять
-                  </Button>
-                </CardContent>
-              )}
-              {!o.mine && !isBought && cant && (
-                <CardContent>
-                  <p className="text-sm text-muted-foreground">Не хватает кармы. Помоги кому-нибудь.</p>
-                </CardContent>
-              )}
-              {isBought && (
-                <CardContent>
-                  <p className="text-sm text-muted-foreground">{o.who} уже пишет интро. Это демо, письмо никуда не ушло.</p>
-                </CardContent>
-              )}
-            </Card>
-          )
-        })}
+        <StepHeading n={2} caps="Твой баланс" title="Сколько у тебя кармы" />
+        <div className="poster flex flex-col gap-2 rounded-sheet p-6">
+          <p className="label-caps text-xs">Твой баланс</p>
+          <p className="flex items-center gap-2 text-5xl font-semibold">
+            <CoinsIcon className="size-10 text-primary" />
+            {safeBalance}
+          </p>
+          <p className="text-white/85">{countLabel(safeBalance, KARMA)} · демо-валюта без денег</p>
+        </div>
       </section>
 
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <PlusIcon className="size-5 text-primary" />
-            Выставить своё
-          </CardTitle>
-          <CardDescription>Что ты можешь дать: интро, совет, ревью питча.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          <Label htmlFor="karma-offer">Предложение</Label>
-          <Input id="karma-offer" className="h-11" value={text} onChange={(e) => setText(e.target.value)} placeholder="Познакомлю с продактом из Батуми" />
-          <Label htmlFor="karma-price">Цена в карме</Label>
-          <Input id="karma-price" className="h-11" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
-          <Button variant="outline" onClick={publish} disabled={!text.trim()}>
-            Выставить на биржу
-          </Button>
-        </CardContent>
-      </Card>
+      <section className="flex flex-col gap-3">
+        <StepHeading n={3} caps="Как заработать" title="Помоги или предложи своё" />
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <HandHeartIcon className="size-5 text-primary" />
+              Помог человеку
+            </CardTitle>
+            <CardDescription>Каждая помощь даёт +{HELP_REWARD} кармы. Проверяем на честном слове, понарошку.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            <Label htmlFor="karma-helped">Кому помог</Label>
+            <Input id="karma-helped" className="h-11" value={helped} onChange={(e) => setHelped(e.target.value)} placeholder="Например, Нино с питчем" />
+            <Button onClick={markHelped}>
+              <CheckIcon data-icon="inline-start" />
+              Отметить «помог человеку»
+            </Button>
+          </CardContent>
+        </Card>
 
-      {logList.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <p className="label-caps text-xs text-muted-foreground">История</p>
-          {logList.map((l) => (
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <PlusIcon className="size-5 text-primary" />
+              Выставить своё
+            </CardTitle>
+            <CardDescription>Что ты можешь дать: интро, совет, ревью питча.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            <Label htmlFor="karma-offer">Предложение</Label>
+            <Input id="karma-offer" className="h-11" value={text} onChange={(e) => setText(e.target.value)} placeholder="Познакомлю с продактом из Батуми" />
+            <Label htmlFor="karma-price">Цена в карме</Label>
+            <Input id="karma-price" className="h-11" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
+            <Button variant="outline" onClick={publish} disabled={!text.trim()}>
+              Выставить на биржу
+            </Button>
+          </CardContent>
+        </Card>
+
+        {myOffers.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <p className="label-caps text-xs text-muted-foreground">Твои предложения на бирже</p>
+            {myOffers.map(renderOffer)}
+          </div>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <StepHeading n={4} caps="На что потратить" title="Предложения" />
+        {marketOffers.map(renderOffer)}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <StepHeading n={5} caps="История" title="Куда ушла и откуда пришла карма" />
+        {logList.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Пока пусто. Помоги кому-нибудь или купи интро, и здесь появится запись.</p>
+        ) : (
+          logList.map((l) => (
             <div key={l.id} className="flex items-center justify-between gap-3 border-b border-border py-2 text-sm">
               <span className="min-w-0">{l.text}</span>
               {l.delta !== 0 && (
@@ -227,12 +264,26 @@ function KarmaExchange() {
                 </Badge>
               )}
             </div>
-          ))}
-        </section>
-      )}
+          ))
+        )}
+      </section>
 
       <p className="text-center text-xs text-muted-foreground">Демо-валюта без денег. Карму нельзя купить, вывести или обменять на лари.</p>
       <Toaster position="top-center" />
+    </div>
+  )
+}
+
+function StepHeading({ n, caps, title }: { n: number; caps: string; title: string }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="label-caps text-xs text-muted-foreground">{caps}</p>
+        <h2 className="text-2xl leading-tight lg:text-3xl">{title}</h2>
+      </div>
     </div>
   )
 }

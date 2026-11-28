@@ -65,6 +65,26 @@ const LADDER = [
 
 const FRIEND_FORMS: [string, string, string] = ['друг', 'друга', 'друзей']
 
+const WHY = [
+  'О себе писать нельзя: без коллег твой профиль пустой, как переговорка в пятницу',
+  'Каждый приглашённый может оставить отзыв о реальной совместной работе',
+  'Чем больше своих, тем точнее барабаны подбирают тебе человека дня',
+]
+
+function StepHeading({ n, caps, title }: { n: number; caps: string; title: string }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="label-caps text-xs text-muted-foreground">{caps}</p>
+        <h2 className="text-2xl leading-tight lg:text-3xl">{title}</h2>
+      </div>
+    </div>
+  )
+}
+
 function initials(name: string): string {
   return name
     .split(' ')
@@ -149,70 +169,44 @@ function Referral() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <section className="poster flex flex-col gap-3 rounded-xl p-5">
-        <p className="label-caps text-xs">Твоя ссылка</p>
-        <h2 className="text-2xl leading-tight lg:text-4xl">Приведи тех, с кем реально работал. Они и напишут тебе профиль</h2>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="min-w-0 flex-1 truncate rounded-lg border border-white/30 px-3 py-2.5 font-mono text-sm">
-            {link}
-          </div>
-          <Button onClick={copy}>
-            {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-            {copied ? 'Скопировано' : 'Скопировать'}
-          </Button>
+    <div className="flex flex-col gap-8">
+      <section className="flex flex-col gap-3">
+        <StepHeading n={1} caps="Зачем приводить своих" title="Профиль здесь пишут другие" />
+        <div className="poster flex flex-col gap-3 rounded-xl p-5">
+          <p className="label-caps text-xs">Зачем</p>
+          <h2 className="text-2xl leading-tight lg:text-4xl">Приведи тех, с кем реально работал. Они и напишут тебе профиль</h2>
+          <ul className="flex flex-col gap-1.5 text-sm opacity-90">
+            {WHY.map((w) => (
+              <li key={w} className="flex gap-2">
+                <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+                {w}
+              </li>
+            ))}
+          </ul>
         </div>
-        <p className="text-xs opacity-70">Ссылка-заглушка: по ней пока никто никуда не попадёт, но выглядит солидно.</p>
-      </section>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            Пришло {countLabel(friends, FRIEND_FORMS)} из 10
-          </CardTitle>
-          <CardDescription>
-            {next ? `До награды «${next.name}» ещё ${countLabel(next.need - friends, FRIEND_FORMS)}` : 'Все награды собраны. Ты легенда нетворкинга'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Progress value={progress} />
-        </CardContent>
-      </Card>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-2xl lg:text-4xl">Лестница наград</h2>
-        {LADDER.map((l) => {
-          const got = friends >= l.need
-          return (
-            <Card key={l.need} size="sm" className={cn(got && 'border-primary ring-2 ring-primary')}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <l.Icon className={cn('size-5', got ? 'text-primary' : 'text-muted-foreground')} />
-                  {l.name}
-                </CardTitle>
-                <CardDescription>
-                  {countLabel(l.need, FRIEND_FORMS)} · {l.desc}
-                </CardDescription>
-                <CardAction>
-                  {got ? (
-                    <Badge>
-                      <CheckIcon /> Твоё
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">
-                      <LockIcon /> {l.need}
-                    </Badge>
-                  )}
-                </CardAction>
-              </CardHeader>
-            </Card>
-          )
-        })}
       </section>
 
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-2xl lg:text-4xl">Приглашённые</h2>
+        <StepHeading n={2} caps="Твоя ссылка" title="Скопируй и отправь" />
+        <Card size="sm">
+          <CardContent className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="min-w-0 flex-1 truncate rounded-lg border border-input px-3 py-2.5 font-mono text-sm">
+                {link}
+              </div>
+              <Button onClick={copy}>
+                {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+                {copied ? 'Скопировано' : 'Скопировать'}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">Ссылка-заглушка: по ней пока никто никуда не попадёт, но выглядит солидно.</p>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <StepHeading n={3} caps="Кого ты позвал" title="Приглашённые" />
           <Button size="lg" onClick={() => setInviteOpen(true)}>
             <UserPlusIcon data-icon="inline-start" /> Пригласить
           </Button>
@@ -244,6 +238,50 @@ function Referral() {
         <p className="text-xs text-muted-foreground">
           Демо: приглашённые «откликаются» по кнопке, прогресс хранится только в этом браузере.
         </p>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <StepHeading n={4} caps="Бонусы" title="Лестница наград" />
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Пришло {countLabel(friends, FRIEND_FORMS)} из 10
+            </CardTitle>
+            <CardDescription>
+              {next ? `До награды «${next.name}» ещё ${countLabel(next.need - friends, FRIEND_FORMS)}` : 'Все награды собраны. Ты легенда нетворкинга'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Progress value={progress} />
+          </CardContent>
+        </Card>
+        {LADDER.map((l) => {
+          const got = friends >= l.need
+          return (
+            <Card key={l.need} size="sm" className={cn(got && 'border-primary ring-2 ring-primary')}>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <l.Icon className={cn('size-5', got ? 'text-primary' : 'text-muted-foreground')} />
+                  {l.name}
+                </CardTitle>
+                <CardDescription>
+                  {countLabel(l.need, FRIEND_FORMS)} · {l.desc}
+                </CardDescription>
+                <CardAction>
+                  {got ? (
+                    <Badge>
+                      <CheckIcon /> Твоё
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline">
+                      <LockIcon /> {l.need}
+                    </Badge>
+                  )}
+                </CardAction>
+              </CardHeader>
+            </Card>
+          )
+        })}
       </section>
 
       <Dialog

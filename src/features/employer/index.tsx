@@ -127,20 +127,7 @@ function EmployerBody() {
           </Button>
           <p className="text-xs opacity-70">Вход понарошку: мы верим на слово. Пароль не нужен, честность нужна.</p>
         </section>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {[
-            { n: '3', t: 'демо-вакансии уже ждут' },
-            { n: '8', t: 'кандидатов с отзывами' },
-            { n: '10 мин', t: 'первый звонок, не час' },
-          ].map((x) => (
-            <Card key={x.t} size="sm">
-              <CardHeader>
-                <CardTitle className="text-2xl text-primary">{x.n}</CardTitle>
-                <CardDescription>{x.t}</CardDescription>
-              </CardHeader>
-            </Card>
-          ))}
-        </div>
+        <CabinetBenefits />
       </div>
     )
   }
@@ -149,6 +136,11 @@ function EmployerBody() {
   const callKey = (c: Candidate) => `${selected?.id ?? 'none'}:${c.id}`
   const applicants = ranked.slice(0, 3).map((r, i) => ({ ...r, line: RESPONSE_LINES[(i + (selected?.role.length ?? 0)) % RESPONSE_LINES.length] ?? '' }))
   const newResponses = applicants.filter((a) => (respMap[callKey(a.c)] ?? 'new') === 'new').length
+  const bookedList = DEMO_CANDIDATES.filter((c) => !!callsMap[callKey(c)]).map((c) => ({
+    c,
+    when: callsMap[callKey(c)] ?? '',
+    talked: !!doneMap[callKey(c)],
+  }))
 
   const openCall = (c: Candidate) => {
     setOpenCand(null)
@@ -207,8 +199,20 @@ function EmployerBody() {
       </div>
 
       <section className="flex flex-col gap-3">
+        <StepHeading n={1} caps="Что даёт кабинет" title="Наём без «расскажите о себе»" />
+        <p className="text-sm text-muted-foreground">
+          Вы публикуете карточку «нужно / даём», получаете отклики, читаете профиль, который написали коллеги кандидата, и
+          зовёте на звонок ровно на 10 минут.
+        </p>
+        <CabinetBenefits />
+      </section>
+
+      <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-2xl lg:text-4xl">Вакансии</h2>
+          <div>
+            <p className="label-caps text-xs text-muted-foreground">Ваши карточки «нужно / даём»</p>
+            <h3 className="text-xl lg:text-2xl">Вакансии</h3>
+          </div>
           <Button size="sm" onClick={() => setCreating(true)}>
             <PlusIcon data-icon="inline-start" /> Новая
           </Button>
@@ -271,11 +275,8 @@ function EmployerBody() {
 
       {selected && (
         <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="label-caps text-xs text-muted-foreground">Отклики на «{selected.role}»</p>
-              <h2 className="text-2xl lg:text-4xl">Отклики</h2>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <StepHeading n={2} caps={`Отклики на «${selected.role}»`} title="Отклики" />
             <Badge variant={newResponses > 0 ? 'default' : 'outline'} className="h-8 px-3 text-sm">
               <InboxIcon /> {newResponses > 0 ? `${newResponses} новых` : 'всё разобрано'}
             </Badge>
@@ -323,9 +324,8 @@ function EmployerBody() {
       {selected && (
         <section className="flex flex-col gap-3">
           <div>
-            <p className="label-caps text-xs text-muted-foreground">Кандидаты под вакансию</p>
-            <h2 className="text-2xl lg:text-4xl">{selected.role}</h2>
-            <p className="text-sm text-muted-foreground">
+            <StepHeading n={3} caps={`Профиль кандидата · ${selected.role}`} title="Кого написали коллеги" />
+            <p className="mt-2 text-sm text-muted-foreground">
               Вес совпадения: общие навыки из карточки плюс бонус за отзывы коллег. Самоописаний нет, их тут запрещено писать.
             </p>
           </div>
@@ -394,6 +394,49 @@ function EmployerBody() {
           })}
         </section>
       )}
+
+      <section className="flex flex-col gap-3">
+        <StepHeading n={4} caps="Звонок с таймером" title="Звонок на 10 минут" />
+        <Card size="sm">
+          <CardContent className="flex flex-col gap-3">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {[
+                { m: '3 мин', t: '«нужно»' },
+                { m: '3 мин', t: '«даём»' },
+                { m: '4 мин', t: 'вопросы' },
+              ].map((p) => (
+                <div key={p.t} className="rounded-lg bg-muted p-2">
+                  <p className="font-semibold text-primary">{p.m}</p>
+                  <p className="text-xs text-muted-foreground">{p.t}</p>
+                </div>
+              ))}
+            </div>
+            {bookedList.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Звонков пока нет. Позовите кандидата из откликов или из профиля, и он появится здесь с таймером.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {bookedList.map(({ c, when, talked }) => (
+                  <li key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2">
+                    <Avatar>
+                      <AvatarFallback>{initials(c.name)}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{c.name}</p>
+                      <p className="text-xs text-muted-foreground">{talked ? 'Поговорили' : when}</p>
+                    </div>
+                    <Button size="sm" className="min-h-11" onClick={() => setLiveCall(c)}>
+                      <TimerIcon data-icon="inline-start" /> {talked ? 'Ещё раз' : 'Старт'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-muted-foreground">Звонок понарошку: это таймер на 10 минут, никто никому не звонит.</p>
+          </CardContent>
+        </Card>
+      </section>
 
       <Alert>
         <HandshakeIcon />
@@ -476,6 +519,39 @@ function EmployerBody() {
       </Sheet>
 
       <FakeCallDialog candidate={liveCall} onClose={() => setLiveCall(null)} onFinish={finishCall} />
+    </div>
+  )
+}
+
+function StepHeading({ n, caps, title }: { n: number; caps: string; title: string }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="label-caps text-xs text-muted-foreground">{caps}</p>
+        <h2 className="text-2xl leading-tight lg:text-4xl">{title}</h2>
+      </div>
+    </div>
+  )
+}
+
+function CabinetBenefits() {
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      {[
+        { n: '3', t: 'демо-вакансии уже ждут' },
+        { n: '8', t: 'кандидатов с отзывами' },
+        { n: '10 мин', t: 'первый звонок, не час' },
+      ].map((x) => (
+        <Card key={x.t} size="sm">
+          <CardHeader>
+            <CardTitle className="text-2xl text-primary">{x.n}</CardTitle>
+            <CardDescription>{x.t}</CardDescription>
+          </CardHeader>
+        </Card>
+      ))}
     </div>
   )
 }

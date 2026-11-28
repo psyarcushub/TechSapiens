@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 
 export const feature: FeatureManifest = {
   id: 'pricing',
@@ -28,6 +29,8 @@ interface Plan {
   name: string
   emoji: string
   price: string
+  /** Цена числом, чтобы тарифы шли от бесплатного к дорогому. */
+  priceNum: number
   tagline: string
   perks: string[]
 }
@@ -38,6 +41,7 @@ const PLANS: Plan[] = [
     name: 'Бесплатно',
     emoji: '🐒',
     price: '0 ₽',
+    priceNum: 0,
     tagline: 'Обычная обезьянка, обычная какашка, вполне рабочие знакомства',
     perks: ['1 прокрутка барабанов в день', 'Профиль из отзывов', 'Уточка напоминает о важном'],
   },
@@ -46,6 +50,7 @@ const PLANS: Plan[] = [
     name: 'Банан+',
     emoji: '🍌',
     price: '299 ₽ в месяц',
+    priceNum: 299,
     tagline: 'Для тех, кому одного человека в день мало',
     perks: ['2 прокрутки в день', 'Золотая обезьянка 🐵✨', 'Приоритет у уточки: крякает тебе первой'],
   },
@@ -54,10 +59,38 @@ const PLANS: Plan[] = [
     name: 'Для компаний',
     emoji: '🏢',
     price: '4 990 ₽ в месяц',
+    priceNum: 4990,
     tagline: 'Нанимайте по отзывам, а не по слову «стратег» в резюме',
     perks: ['Собеседование сразу с несколькими кандидатами', 'Поиск в Работе наоборот', 'Всё из Банан+ для всей команды'],
   },
 ]
+
+const COMPARE_ROWS: { label: string; values: Record<string, string> }[] = [
+  { label: 'Прокрутки барабанов', values: { free: '1 в день', banana: '2 в день', company: '2 в день на каждого' } },
+  { label: 'Профиль из отзывов', values: { free: 'да', banana: 'да', company: 'да' } },
+  { label: 'Уточка-напоминалка', values: { free: 'да', banana: 'крякает первой', company: 'крякает первой' } },
+  { label: 'Золотая обезьянка', values: { free: '—', banana: 'да', company: 'да' } },
+  { label: 'Поиск в Работе наоборот', values: { free: '—', banana: '—', company: 'да' } },
+  { label: 'Собеседование сразу с несколькими', values: { free: '—', banana: '—', company: 'да' } },
+  { label: 'Купить отзывы', values: { free: 'нельзя', banana: 'нельзя', company: 'нельзя' } },
+]
+
+const FAQ = [
+  { q: 'Деньги правда спишутся?', a: 'Нет. Оплата понарошку: карта никуда не уходит, списывается 0 ₽, даже если очень хочется заплатить.' },
+  { q: 'Можно ли вернуться на бесплатный?', a: 'Да, в любой момент. Обезьянка не обидится, у неё и так полно работы.' },
+  { q: 'Банан+ сделает мой профиль лучше?', a: 'Нет. Профиль собирают отзывы людей, с которыми ты работал, а их не купить ни за какие бананы.' },
+  { q: 'Зачем компании платный тариф?', a: 'Чтобы искать людей в Работе наоборот и звать нескольких кандидатов на один звонок на 10 минут вместо пяти этапов.' },
+  { q: 'Что будет, если не нажимать кнопки каждый день?', a: 'Ничего страшного. Уточка напомнит, а прокрутки не копятся: вчерашний человек уже нашёл, с кем поговорить.' },
+]
+
+function SectionTitle({ caps, title }: { caps: string; title: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="label-caps text-xs text-muted-foreground">{caps}</p>
+      <h2 className="text-2xl leading-tight lg:text-4xl">{title}</h2>
+    </div>
+  )
+}
 
 function Pricing() {
   const [plan, setPlan] = useLocalState<string>('pricing:plan', 'free')
@@ -67,6 +100,8 @@ function Pricing() {
 
   const currentPlan = PLANS.find((p) => p.id === plan) ?? PLANS[0]
   const paying = PLANS.find((p) => p.id === payingId)
+  const sortedPlans = [...PLANS].sort((a, b) => a.priceNum - b.priceNum)
+  const paidPlans = sortedPlans.filter((p) => p.priceNum > 0)
 
   const startPay = (id: string) => {
     setPayingId(id)
@@ -97,8 +132,9 @@ function Pricing() {
         )}
       </section>
 
+      <SectionTitle caps="От бесплатного к дорогому" title="Тарифы" />
       <div className="grid gap-3 lg:grid-cols-3">
-        {PLANS.map((p) => {
+        {sortedPlans.map((p) => {
           const active = currentPlan?.id === p.id
           return (
             <Card key={p.id} className={cn(active && 'border-primary ring-2 ring-primary')}>
@@ -141,6 +177,74 @@ function Pricing() {
         })}
       </div>
 
+      <section className="flex flex-col gap-3">
+        <SectionTitle caps="Сравнение" title="Что входит в каждый тариф" />
+        <div className="overflow-x-auto rounded-xl border border-border">
+          <table className="w-full min-w-[340px] text-left text-sm">
+            <thead className="bg-muted">
+              <tr>
+                <th className="p-2 font-semibold">Что</th>
+                {sortedPlans.map((p) => (
+                  <th key={p.id} className={cn('p-2 font-semibold', currentPlan?.id === p.id && 'text-primary')}>
+                    {p.emoji} {p.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {COMPARE_ROWS.map((row) => (
+                <tr key={row.label}>
+                  <td className="p-2">{row.label}</td>
+                  {sortedPlans.map((p) => (
+                    <td key={p.id} className="p-2 text-muted-foreground">
+                      {row.values[p.id] ?? '—'}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              <tr>
+                <td className="p-2 font-semibold">Цена</td>
+                {sortedPlans.map((p) => (
+                  <td key={p.id} className="p-2 font-semibold">
+                    {p.price}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <SectionTitle caps="Демо-оплата без денег" title="Попробуй оплатить понарошку" />
+        <Card size="sm">
+          <CardContent className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              Выбери тариф, введи любой номер карты и нажми «Оплатить понарошку». Списано будет 0 ₽, карта никуда не уходит.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {paidPlans.map((p) => (
+                <Button
+                  key={p.id}
+                  variant={currentPlan?.id === p.id ? 'outline' : 'default'}
+                  disabled={currentPlan?.id === p.id}
+                  className="min-h-11"
+                  onClick={() => startPay(p.id)}
+                >
+                  <CreditCardIcon data-icon="inline-start" />
+                  {p.emoji} {p.name}
+                </Button>
+              ))}
+            </div>
+            <Badge variant="outline" className="self-start">
+              оплата понарошку
+            </Badge>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <SectionTitle caps="Частые вопросы" title="FAQ" />
       <Alert>
         <ScaleIcon />
         <AlertTitle>Честное правило</AlertTitle>
@@ -148,6 +252,15 @@ function Pricing() {
           Отзывы купить нельзя ни за какие деньги. Ни за 299 ₽, ни за 4 990 ₽, ни за золотую обезьянку.
         </AlertDescription>
       </Alert>
+        <Accordion type="single" collapsible>
+          {FAQ.map((f, i) => (
+            <AccordionItem key={f.q} value={`q${i}`}>
+              <AccordionTrigger>{f.q}</AccordionTrigger>
+              <AccordionContent>{f.a}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </section>
 
       <Dialog open={!!paying} onOpenChange={(o) => !o && setPayingId(null)}>
         <DialogContent>
