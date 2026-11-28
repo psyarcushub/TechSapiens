@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { motion, useReducedMotion } from 'motion/react'
 import type { FeatureManifest } from '../../app/types'
 import { pathFor, useFeatures } from '../../app/features-context'
 import { WidgetGrid } from '../../app/FeatureView'
@@ -22,6 +23,8 @@ function HomePage() {
 
   return (
     <div className="flex flex-col gap-7">
+      <GeniusBanner />
+
       <ProductHero />
 
       {product.screens.length > 0 && product.problem && (
@@ -68,5 +71,36 @@ function HomePage() {
         />
       )}
     </div>
+  )
+}
+
+function GeniusBanner() {
+  const reduce = useReducedMotion()
+  return (
+    <section
+      aria-label="НАТАЛИГЕНИЯЯЯ"
+      className="poster relative flex flex-col items-center gap-3 overflow-hidden rounded-sheet px-4 py-6 text-center"
+    >
+      <p className="label-caps text-xs text-on-ink/80">Кружок дня</p>
+      <div className="relative flex size-[min(78vw,300px)] items-center justify-center">
+        <motion.span
+          aria-hidden
+          className="absolute inset-0 rounded-full border-2 border-primary"
+          animate={reduce ? undefined : { scale: [1, 1.12, 1], opacity: [0.7, 0, 0.7] }}
+          transition={{ duration: 2.4, repeat: Infinity, ease: 'easeOut' }}
+        />
+        <motion.div
+          className="relative flex size-full items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_0_48px_-6px] shadow-primary ring-4 ring-accent/60"
+          animate={reduce ? undefined : { scale: [1, 1.05, 1] }}
+          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <span className="px-3 text-[clamp(22px,7.4vw,30px)] leading-none font-semibold tracking-tight break-all">
+            НАТАЛИГЕНИЯЯЯ
+          </span>
+          <span className="absolute top-[14%] right-[18%] size-3 rounded-full bg-primary-foreground" aria-hidden />
+        </motion.div>
+      </div>
+      <p className="text-sm text-on-ink/80">Запись идёт. Круглее гениальности не бывает.</p>
+    </section>
   )
 }
